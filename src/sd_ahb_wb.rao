@@ -1,0 +1,256 @@
+<?xml version="1" encoding="UTF-8"?>
+<GAO_CONFIG>
+    <Version>3.0</Version>
+    <Mode>Standard</Mode>
+    <AoCore index="0" sample_clock="EXTS_HCLK" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="16" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Bus capture_enable="true" name="EXTS_HRDATA[31:0]">
+                <Signal>EXTS_HRDATA[31]</Signal>
+                <Signal>EXTS_HRDATA[30]</Signal>
+                <Signal>EXTS_HRDATA[29]</Signal>
+                <Signal>EXTS_HRDATA[28]</Signal>
+                <Signal>EXTS_HRDATA[27]</Signal>
+                <Signal>EXTS_HRDATA[26]</Signal>
+                <Signal>EXTS_HRDATA[25]</Signal>
+                <Signal>EXTS_HRDATA[24]</Signal>
+                <Signal>EXTS_HRDATA[23]</Signal>
+                <Signal>EXTS_HRDATA[22]</Signal>
+                <Signal>EXTS_HRDATA[21]</Signal>
+                <Signal>EXTS_HRDATA[20]</Signal>
+                <Signal>EXTS_HRDATA[19]</Signal>
+                <Signal>EXTS_HRDATA[18]</Signal>
+                <Signal>EXTS_HRDATA[17]</Signal>
+                <Signal>EXTS_HRDATA[16]</Signal>
+                <Signal>EXTS_HRDATA[15]</Signal>
+                <Signal>EXTS_HRDATA[14]</Signal>
+                <Signal>EXTS_HRDATA[13]</Signal>
+                <Signal>EXTS_HRDATA[12]</Signal>
+                <Signal>EXTS_HRDATA[11]</Signal>
+                <Signal>EXTS_HRDATA[10]</Signal>
+                <Signal>EXTS_HRDATA[9]</Signal>
+                <Signal>EXTS_HRDATA[8]</Signal>
+                <Signal>EXTS_HRDATA[7]</Signal>
+                <Signal>EXTS_HRDATA[6]</Signal>
+                <Signal>EXTS_HRDATA[5]</Signal>
+                <Signal>EXTS_HRDATA[4]</Signal>
+                <Signal>EXTS_HRDATA[3]</Signal>
+                <Signal>EXTS_HRDATA[2]</Signal>
+                <Signal>EXTS_HRDATA[1]</Signal>
+                <Signal>EXTS_HRDATA[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="EXTS_HADDR[31:0]">
+                <Signal>EXTS_HADDR[31]</Signal>
+                <Signal>EXTS_HADDR[30]</Signal>
+                <Signal>EXTS_HADDR[29]</Signal>
+                <Signal>EXTS_HADDR[28]</Signal>
+                <Signal>EXTS_HADDR[27]</Signal>
+                <Signal>EXTS_HADDR[26]</Signal>
+                <Signal>EXTS_HADDR[25]</Signal>
+                <Signal>EXTS_HADDR[24]</Signal>
+                <Signal>EXTS_HADDR[23]</Signal>
+                <Signal>EXTS_HADDR[22]</Signal>
+                <Signal>EXTS_HADDR[21]</Signal>
+                <Signal>EXTS_HADDR[20]</Signal>
+                <Signal>EXTS_HADDR[19]</Signal>
+                <Signal>EXTS_HADDR[18]</Signal>
+                <Signal>EXTS_HADDR[17]</Signal>
+                <Signal>EXTS_HADDR[16]</Signal>
+                <Signal>EXTS_HADDR[15]</Signal>
+                <Signal>EXTS_HADDR[14]</Signal>
+                <Signal>EXTS_HADDR[13]</Signal>
+                <Signal>EXTS_HADDR[12]</Signal>
+                <Signal>EXTS_HADDR[11]</Signal>
+                <Signal>EXTS_HADDR[10]</Signal>
+                <Signal>EXTS_HADDR[9]</Signal>
+                <Signal>EXTS_HADDR[8]</Signal>
+                <Signal>EXTS_HADDR[7]</Signal>
+                <Signal>EXTS_HADDR[6]</Signal>
+                <Signal>EXTS_HADDR[5]</Signal>
+                <Signal>EXTS_HADDR[4]</Signal>
+                <Signal>EXTS_HADDR[3]</Signal>
+                <Signal>EXTS_HADDR[2]</Signal>
+                <Signal>EXTS_HADDR[1]</Signal>
+                <Signal>EXTS_HADDR[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="EXTS_HSIZE[2:0]">
+                <Signal>EXTS_HSIZE[2]</Signal>
+                <Signal>EXTS_HSIZE[1]</Signal>
+                <Signal>EXTS_HSIZE[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="EXTS_HTRANS[1:0]">
+                <Signal>EXTS_HTRANS[1]</Signal>
+                <Signal>EXTS_HTRANS[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="EXTS_HWDATA[31:0]">
+                <Signal>EXTS_HWDATA[31]</Signal>
+                <Signal>EXTS_HWDATA[30]</Signal>
+                <Signal>EXTS_HWDATA[29]</Signal>
+                <Signal>EXTS_HWDATA[28]</Signal>
+                <Signal>EXTS_HWDATA[27]</Signal>
+                <Signal>EXTS_HWDATA[26]</Signal>
+                <Signal>EXTS_HWDATA[25]</Signal>
+                <Signal>EXTS_HWDATA[24]</Signal>
+                <Signal>EXTS_HWDATA[23]</Signal>
+                <Signal>EXTS_HWDATA[22]</Signal>
+                <Signal>EXTS_HWDATA[21]</Signal>
+                <Signal>EXTS_HWDATA[20]</Signal>
+                <Signal>EXTS_HWDATA[19]</Signal>
+                <Signal>EXTS_HWDATA[18]</Signal>
+                <Signal>EXTS_HWDATA[17]</Signal>
+                <Signal>EXTS_HWDATA[16]</Signal>
+                <Signal>EXTS_HWDATA[15]</Signal>
+                <Signal>EXTS_HWDATA[14]</Signal>
+                <Signal>EXTS_HWDATA[13]</Signal>
+                <Signal>EXTS_HWDATA[12]</Signal>
+                <Signal>EXTS_HWDATA[11]</Signal>
+                <Signal>EXTS_HWDATA[10]</Signal>
+                <Signal>EXTS_HWDATA[9]</Signal>
+                <Signal>EXTS_HWDATA[8]</Signal>
+                <Signal>EXTS_HWDATA[7]</Signal>
+                <Signal>EXTS_HWDATA[6]</Signal>
+                <Signal>EXTS_HWDATA[5]</Signal>
+                <Signal>EXTS_HWDATA[4]</Signal>
+                <Signal>EXTS_HWDATA[3]</Signal>
+                <Signal>EXTS_HWDATA[2]</Signal>
+                <Signal>EXTS_HWDATA[1]</Signal>
+                <Signal>EXTS_HWDATA[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="sd_addr[2:0]">
+                <Signal>sd_addr[2]</Signal>
+                <Signal>sd_addr[1]</Signal>
+                <Signal>sd_addr[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="sd_wdata[31:0]">
+                <Signal>sd_wdata[31]</Signal>
+                <Signal>sd_wdata[30]</Signal>
+                <Signal>sd_wdata[29]</Signal>
+                <Signal>sd_wdata[28]</Signal>
+                <Signal>sd_wdata[27]</Signal>
+                <Signal>sd_wdata[26]</Signal>
+                <Signal>sd_wdata[25]</Signal>
+                <Signal>sd_wdata[24]</Signal>
+                <Signal>sd_wdata[23]</Signal>
+                <Signal>sd_wdata[22]</Signal>
+                <Signal>sd_wdata[21]</Signal>
+                <Signal>sd_wdata[20]</Signal>
+                <Signal>sd_wdata[19]</Signal>
+                <Signal>sd_wdata[18]</Signal>
+                <Signal>sd_wdata[17]</Signal>
+                <Signal>sd_wdata[16]</Signal>
+                <Signal>sd_wdata[15]</Signal>
+                <Signal>sd_wdata[14]</Signal>
+                <Signal>sd_wdata[13]</Signal>
+                <Signal>sd_wdata[12]</Signal>
+                <Signal>sd_wdata[11]</Signal>
+                <Signal>sd_wdata[10]</Signal>
+                <Signal>sd_wdata[9]</Signal>
+                <Signal>sd_wdata[8]</Signal>
+                <Signal>sd_wdata[7]</Signal>
+                <Signal>sd_wdata[6]</Signal>
+                <Signal>sd_wdata[5]</Signal>
+                <Signal>sd_wdata[4]</Signal>
+                <Signal>sd_wdata[3]</Signal>
+                <Signal>sd_wdata[2]</Signal>
+                <Signal>sd_wdata[1]</Signal>
+                <Signal>sd_wdata[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="sd_sel[3:0]">
+                <Signal>sd_sel[3]</Signal>
+                <Signal>sd_sel[2]</Signal>
+                <Signal>sd_sel[1]</Signal>
+                <Signal>sd_sel[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="sd_rdata[31:0]">
+                <Signal>sd_rdata[31]</Signal>
+                <Signal>sd_rdata[30]</Signal>
+                <Signal>sd_rdata[29]</Signal>
+                <Signal>sd_rdata[28]</Signal>
+                <Signal>sd_rdata[27]</Signal>
+                <Signal>sd_rdata[26]</Signal>
+                <Signal>sd_rdata[25]</Signal>
+                <Signal>sd_rdata[24]</Signal>
+                <Signal>sd_rdata[23]</Signal>
+                <Signal>sd_rdata[22]</Signal>
+                <Signal>sd_rdata[21]</Signal>
+                <Signal>sd_rdata[20]</Signal>
+                <Signal>sd_rdata[19]</Signal>
+                <Signal>sd_rdata[18]</Signal>
+                <Signal>sd_rdata[17]</Signal>
+                <Signal>sd_rdata[16]</Signal>
+                <Signal>sd_rdata[15]</Signal>
+                <Signal>sd_rdata[14]</Signal>
+                <Signal>sd_rdata[13]</Signal>
+                <Signal>sd_rdata[12]</Signal>
+                <Signal>sd_rdata[11]</Signal>
+                <Signal>sd_rdata[10]</Signal>
+                <Signal>sd_rdata[9]</Signal>
+                <Signal>sd_rdata[8]</Signal>
+                <Signal>sd_rdata[7]</Signal>
+                <Signal>sd_rdata[6]</Signal>
+                <Signal>sd_rdata[5]</Signal>
+                <Signal>sd_rdata[4]</Signal>
+                <Signal>sd_rdata[3]</Signal>
+                <Signal>sd_rdata[2]</Signal>
+                <Signal>sd_rdata[1]</Signal>
+                <Signal>sd_rdata[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">EXTS_HREADYIN</Signal>
+            <Signal capture_enable="true">EXTS_HSEL</Signal>
+            <Signal capture_enable="true">EXTS_HWRITE</Signal>
+            <Signal capture_enable="true">EXTS_HRSTN</Signal>
+            <Signal capture_enable="true">sd_cyc</Signal>
+            <Signal capture_enable="true">sd_stb</Signal>
+            <Signal capture_enable="true">sd_we</Signal>
+            <Signal capture_enable="true">sd_stall</Signal>
+            <Signal capture_enable="true">sd_ack</Signal>
+            <Signal capture_enable="true">sd_cmd_in</Signal>
+            <Signal capture_enable="true">sd_cmd_out</Signal>
+            <Signal capture_enable="true">sd_cmd_t</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>EXTS_HTRANS[1]</Signal>
+                    <Signal>EXTS_HSEL</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="11" value1="00" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <GAO_ID>1000001000000000</GAO_ID>
+</GAO_CONFIG>

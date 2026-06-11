@@ -242,7 +242,6 @@ end
 // --- for the first request, that will be immediately. So every line will start with back-to-back bursts.
 // - after that, burst request will be issued when each burst has been fully read out until the end of the line
 
-// state masheeen gooo
 typedef enum logic {
     IDLE,
     READ

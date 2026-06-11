@@ -1,0 +1,132 @@
+<?xml version="1" encoding="UTF-8"?>
+<!DOCTYPE gowin-fpga-project>
+<Project>
+    <Template>FPGA</Template>
+    <Version>5</Version>
+    <Device name="GW5AST-138C" pn="GW5AST-LV138PG484AC1/I0">gw5ast138c-007</Device>
+    <FileList>
+        <File path="src/Gowin_PLL_AE350/Gowin_PLL_AE350.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_AE350/Gowin_PLL_AE350_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_DDR3/Gowin_PLL_DDR3_350.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_DDR3/Gowin_PLL_DDR3_350_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_HDMI/pll_27.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_HDMI/pll_27_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_HDMI/pll_hdmi.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_HDMI/pll_hdmi_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_PSX/Gowin_PLL_PSX.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_PSX/Gowin_PLL_PSX_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_PSX/pll_clkvid.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_PSX/pll_clkvid_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Sine_1kHz_16b_32ksps.sv" type="file.verilog" enable="1"/>
+        <File path="src/adc_control.sv" type="file.verilog" enable="1"/>
+        <File path="src/ahb2wb_pipelined.sv" type="file.verilog" enable="1"/>
+        <File path="src/apb2sdram.sv" type="file.verilog" enable="1"/>
+        <File path="src/apb_psx_control.sv" type="file.verilog" enable="1"/>
+        <File path="src/cdc_fifo_ssram.sv" type="file.verilog" enable="1"/>
+        <File path="src/cdc_pulse.sv" type="file.verilog" enable="1"/>
+        <File path="src/ddr3/DDR3_TOP.v" type="file.verilog" enable="1"/>
+        <File path="src/ddr3/DDR3_define.v" type="file.verilog" enable="0"/>
+        <File path="src/ddr3/ahb_to_mem.sv" type="file.verilog" enable="1"/>
+        <File path="src/ddr3/ddr3_1_4code_hs.dec.v" type="file.verilog" enable="1"/>
+        <File path="src/ddr3/ddr3_name.v" type="file.verilog" enable="0"/>
+        <File path="src/ddr3/gwmc_local_param.v" type="file.verilog" enable="0"/>
+        <File path="src/ddr3/gwmc_param.v" type="file.verilog" enable="0"/>
+        <File path="src/ddr_arbiter/ddr_arbiter.sv" type="file.verilog" enable="1"/>
+        <File path="src/ddr_arbiter/fifo_sc_ssram.sv" type="file.verilog" enable="1"/>
+        <File path="src/frame_buffer/fb_mem_control.sv" type="file.verilog" enable="1"/>
+        <File path="src/frame_buffer/fb_read_control.sv" type="file.verilog" enable="1"/>
+        <File path="src/frame_buffer/fb_top.sv" type="file.verilog" enable="1"/>
+        <File path="src/frame_buffer/fb_write_control.sv" type="file.verilog" enable="1"/>
+        <File path="src/gowin_adc/gowin_adc_lrc.v" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/audio_clock_regeneration_packet.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/audio_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/audio_sample_packet.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/auxiliary_video_information_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/fb_to_hdmi.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/packet_assembler.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/packet_picker.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/serializer.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
+        <File path="src/hdmi/tmds_channel.sv" type="file.verilog" enable="1"/>
+        <File path="src/pll_init.v" type="file.verilog" enable="1"/>
+        <File path="src/psx_top.sv" type="file.verilog" enable="1"/>
+        <File path="src/riscv_ae350/gw_dtcm.dec.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/gw_dtcm_config.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/gw_itcm.dec.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/gw_itcm_config.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/riscv_ae350_config.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/riscv_ae350_ddr3.dec.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/riscv_ae350_flash.dec.v" type="file.verilog" enable="0"/>
+        <File path="src/riscv_ae350/riscv_ae350_soc.dec.v" type="file.verilog" enable="1"/>
+        <File path="src/riscv_ae350/riscv_ae350_top.v" type="file.verilog" enable="1"/>
+        <File path="src/savestates_stub.sv" type="file.verilog" enable="1"/>
+        <File path="src/sdram.sv" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdckgen.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdcmd.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdfrontend.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdio.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdio_top.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdrxframe.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdtxframe.v" type="file.verilog" enable="1"/>
+        <File path="src/sdspi/sdwb.v" type="file.verilog" enable="1"/>
+        <File path="src/top.sv" type="file.verilog" enable="1"/>
+        <File path="src/uart_fixed.sv" type="file.verilog" enable="1"/>
+        <File path="src/uart_loader.sv" type="file.verilog" enable="0"/>
+        <File path="src/uart_loader_adc.sv" type="file.verilog" enable="1"/>
+        <File path="src/cdc_fifo.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/gowin_multalu/gowin_multalu_gte.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/RamMLAB.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/SyncFifo.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/SyncFifoFallThrough.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/SyncFifoFallThroughMLAB.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/cpu.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/cpu_calcResult_dsp.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/datacache.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/divider.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/dma.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/dpram_dif.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/dpram_same.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/export.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/divider.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/dpram_dif.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_cpu2vram.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_crosshair.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_dither.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_fillVram.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_line.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_overlay.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_pixelpipeline.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_poly.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_rect.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_reqVRAMwrap_dsp.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_videoout.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_videoout_async.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_videoout_sync.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_vram2cpu.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/gpu_vram2vram.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/justifier_sensor.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/mul32u.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/mul9s.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gpu/pGPU.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_UNRDivide.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_dup_mac.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_mac0.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_mac123_dsp.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/pGTE.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/irq.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/memctrl.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/memorymux.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/psx_ddr_adapter_cdc.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/savestates.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/timer.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/simple_gpio.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/mem_load_testing.cst" type="file.cst" enable="1"/>
+        <File path="src/mem_load_testing.sdc" type="file.sdc" enable="1"/>
+        <File path="src/cpu_startup.rao" type="file.gao" enable="0"/>
+        <File path="src/ddr3_inspection.rao" type="file.gao" enable="0"/>
+        <File path="src/mem_load_testing.rao" type="file.gao" enable="0"/>
+        <File path="src/sd_ahb_wb.rao" type="file.gao" enable="0"/>
+        <File path="src/sdram-test.rao" type="file.gao" enable="0"/>
+    </FileList>
+</Project>

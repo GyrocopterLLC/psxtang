@@ -1,0 +1,609 @@
+<?xml version="1" encoding="UTF-8"?>
+<GAO_CONFIG>
+    <Version>3.0</Version>
+    <Mode>Standard</Mode>
+    <AoCore index="0" sample_clock="ddr3_memory_clk_div4" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="10" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Signal capture_enable="true">ldr_mem_wren</Signal>
+            <Signal capture_enable="true">ldr_mem_busy</Signal>
+            <Bus capture_enable="true" name="ddr_cmd_addr[31:0]">
+                <Signal>ddr_cmd_addr[31]</Signal>
+                <Signal>ddr_cmd_addr[30]</Signal>
+                <Signal>ddr_cmd_addr[29]</Signal>
+                <Signal>ddr_cmd_addr[28]</Signal>
+                <Signal>ddr_cmd_addr[27]</Signal>
+                <Signal>ddr_cmd_addr[26]</Signal>
+                <Signal>ddr_cmd_addr[25]</Signal>
+                <Signal>ddr_cmd_addr[24]</Signal>
+                <Signal>ddr_cmd_addr[23]</Signal>
+                <Signal>ddr_cmd_addr[22]</Signal>
+                <Signal>ddr_cmd_addr[21]</Signal>
+                <Signal>ddr_cmd_addr[20]</Signal>
+                <Signal>ddr_cmd_addr[19]</Signal>
+                <Signal>ddr_cmd_addr[18]</Signal>
+                <Signal>ddr_cmd_addr[17]</Signal>
+                <Signal>ddr_cmd_addr[16]</Signal>
+                <Signal>ddr_cmd_addr[15]</Signal>
+                <Signal>ddr_cmd_addr[14]</Signal>
+                <Signal>ddr_cmd_addr[13]</Signal>
+                <Signal>ddr_cmd_addr[12]</Signal>
+                <Signal>ddr_cmd_addr[11]</Signal>
+                <Signal>ddr_cmd_addr[10]</Signal>
+                <Signal>ddr_cmd_addr[9]</Signal>
+                <Signal>ddr_cmd_addr[8]</Signal>
+                <Signal>ddr_cmd_addr[7]</Signal>
+                <Signal>ddr_cmd_addr[6]</Signal>
+                <Signal>ddr_cmd_addr[5]</Signal>
+                <Signal>ddr_cmd_addr[4]</Signal>
+                <Signal>ddr_cmd_addr[3]</Signal>
+                <Signal>ddr_cmd_addr[2]</Signal>
+                <Signal>ddr_cmd_addr[1]</Signal>
+                <Signal>ddr_cmd_addr[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="ddr_wr_data[127:0]">
+                <Signal>ddr_wr_data[127]</Signal>
+                <Signal>ddr_wr_data[126]</Signal>
+                <Signal>ddr_wr_data[125]</Signal>
+                <Signal>ddr_wr_data[124]</Signal>
+                <Signal>ddr_wr_data[123]</Signal>
+                <Signal>ddr_wr_data[122]</Signal>
+                <Signal>ddr_wr_data[121]</Signal>
+                <Signal>ddr_wr_data[120]</Signal>
+                <Signal>ddr_wr_data[119]</Signal>
+                <Signal>ddr_wr_data[118]</Signal>
+                <Signal>ddr_wr_data[117]</Signal>
+                <Signal>ddr_wr_data[116]</Signal>
+                <Signal>ddr_wr_data[115]</Signal>
+                <Signal>ddr_wr_data[114]</Signal>
+                <Signal>ddr_wr_data[113]</Signal>
+                <Signal>ddr_wr_data[112]</Signal>
+                <Signal>ddr_wr_data[111]</Signal>
+                <Signal>ddr_wr_data[110]</Signal>
+                <Signal>ddr_wr_data[109]</Signal>
+                <Signal>ddr_wr_data[108]</Signal>
+                <Signal>ddr_wr_data[107]</Signal>
+                <Signal>ddr_wr_data[106]</Signal>
+                <Signal>ddr_wr_data[105]</Signal>
+                <Signal>ddr_wr_data[104]</Signal>
+                <Signal>ddr_wr_data[103]</Signal>
+                <Signal>ddr_wr_data[102]</Signal>
+                <Signal>ddr_wr_data[101]</Signal>
+                <Signal>ddr_wr_data[100]</Signal>
+                <Signal>ddr_wr_data[99]</Signal>
+                <Signal>ddr_wr_data[98]</Signal>
+                <Signal>ddr_wr_data[97]</Signal>
+                <Signal>ddr_wr_data[96]</Signal>
+                <Signal>ddr_wr_data[95]</Signal>
+                <Signal>ddr_wr_data[94]</Signal>
+                <Signal>ddr_wr_data[93]</Signal>
+                <Signal>ddr_wr_data[92]</Signal>
+                <Signal>ddr_wr_data[91]</Signal>
+                <Signal>ddr_wr_data[90]</Signal>
+                <Signal>ddr_wr_data[89]</Signal>
+                <Signal>ddr_wr_data[88]</Signal>
+                <Signal>ddr_wr_data[87]</Signal>
+                <Signal>ddr_wr_data[86]</Signal>
+                <Signal>ddr_wr_data[85]</Signal>
+                <Signal>ddr_wr_data[84]</Signal>
+                <Signal>ddr_wr_data[83]</Signal>
+                <Signal>ddr_wr_data[82]</Signal>
+                <Signal>ddr_wr_data[81]</Signal>
+                <Signal>ddr_wr_data[80]</Signal>
+                <Signal>ddr_wr_data[79]</Signal>
+                <Signal>ddr_wr_data[78]</Signal>
+                <Signal>ddr_wr_data[77]</Signal>
+                <Signal>ddr_wr_data[76]</Signal>
+                <Signal>ddr_wr_data[75]</Signal>
+                <Signal>ddr_wr_data[74]</Signal>
+                <Signal>ddr_wr_data[73]</Signal>
+                <Signal>ddr_wr_data[72]</Signal>
+                <Signal>ddr_wr_data[71]</Signal>
+                <Signal>ddr_wr_data[70]</Signal>
+                <Signal>ddr_wr_data[69]</Signal>
+                <Signal>ddr_wr_data[68]</Signal>
+                <Signal>ddr_wr_data[67]</Signal>
+                <Signal>ddr_wr_data[66]</Signal>
+                <Signal>ddr_wr_data[65]</Signal>
+                <Signal>ddr_wr_data[64]</Signal>
+                <Signal>ddr_wr_data[63]</Signal>
+                <Signal>ddr_wr_data[62]</Signal>
+                <Signal>ddr_wr_data[61]</Signal>
+                <Signal>ddr_wr_data[60]</Signal>
+                <Signal>ddr_wr_data[59]</Signal>
+                <Signal>ddr_wr_data[58]</Signal>
+                <Signal>ddr_wr_data[57]</Signal>
+                <Signal>ddr_wr_data[56]</Signal>
+                <Signal>ddr_wr_data[55]</Signal>
+                <Signal>ddr_wr_data[54]</Signal>
+                <Signal>ddr_wr_data[53]</Signal>
+                <Signal>ddr_wr_data[52]</Signal>
+                <Signal>ddr_wr_data[51]</Signal>
+                <Signal>ddr_wr_data[50]</Signal>
+                <Signal>ddr_wr_data[49]</Signal>
+                <Signal>ddr_wr_data[48]</Signal>
+                <Signal>ddr_wr_data[47]</Signal>
+                <Signal>ddr_wr_data[46]</Signal>
+                <Signal>ddr_wr_data[45]</Signal>
+                <Signal>ddr_wr_data[44]</Signal>
+                <Signal>ddr_wr_data[43]</Signal>
+                <Signal>ddr_wr_data[42]</Signal>
+                <Signal>ddr_wr_data[41]</Signal>
+                <Signal>ddr_wr_data[40]</Signal>
+                <Signal>ddr_wr_data[39]</Signal>
+                <Signal>ddr_wr_data[38]</Signal>
+                <Signal>ddr_wr_data[37]</Signal>
+                <Signal>ddr_wr_data[36]</Signal>
+                <Signal>ddr_wr_data[35]</Signal>
+                <Signal>ddr_wr_data[34]</Signal>
+                <Signal>ddr_wr_data[33]</Signal>
+                <Signal>ddr_wr_data[32]</Signal>
+                <Signal>ddr_wr_data[31]</Signal>
+                <Signal>ddr_wr_data[30]</Signal>
+                <Signal>ddr_wr_data[29]</Signal>
+                <Signal>ddr_wr_data[28]</Signal>
+                <Signal>ddr_wr_data[27]</Signal>
+                <Signal>ddr_wr_data[26]</Signal>
+                <Signal>ddr_wr_data[25]</Signal>
+                <Signal>ddr_wr_data[24]</Signal>
+                <Signal>ddr_wr_data[23]</Signal>
+                <Signal>ddr_wr_data[22]</Signal>
+                <Signal>ddr_wr_data[21]</Signal>
+                <Signal>ddr_wr_data[20]</Signal>
+                <Signal>ddr_wr_data[19]</Signal>
+                <Signal>ddr_wr_data[18]</Signal>
+                <Signal>ddr_wr_data[17]</Signal>
+                <Signal>ddr_wr_data[16]</Signal>
+                <Signal>ddr_wr_data[15]</Signal>
+                <Signal>ddr_wr_data[14]</Signal>
+                <Signal>ddr_wr_data[13]</Signal>
+                <Signal>ddr_wr_data[12]</Signal>
+                <Signal>ddr_wr_data[11]</Signal>
+                <Signal>ddr_wr_data[10]</Signal>
+                <Signal>ddr_wr_data[9]</Signal>
+                <Signal>ddr_wr_data[8]</Signal>
+                <Signal>ddr_wr_data[7]</Signal>
+                <Signal>ddr_wr_data[6]</Signal>
+                <Signal>ddr_wr_data[5]</Signal>
+                <Signal>ddr_wr_data[4]</Signal>
+                <Signal>ddr_wr_data[3]</Signal>
+                <Signal>ddr_wr_data[2]</Signal>
+                <Signal>ddr_wr_data[1]</Signal>
+                <Signal>ddr_wr_data[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="ddr_wdata_mask[15:0]">
+                <Signal>ddr_wdata_mask[15]</Signal>
+                <Signal>ddr_wdata_mask[14]</Signal>
+                <Signal>ddr_wdata_mask[13]</Signal>
+                <Signal>ddr_wdata_mask[12]</Signal>
+                <Signal>ddr_wdata_mask[11]</Signal>
+                <Signal>ddr_wdata_mask[10]</Signal>
+                <Signal>ddr_wdata_mask[9]</Signal>
+                <Signal>ddr_wdata_mask[8]</Signal>
+                <Signal>ddr_wdata_mask[7]</Signal>
+                <Signal>ddr_wdata_mask[6]</Signal>
+                <Signal>ddr_wdata_mask[5]</Signal>
+                <Signal>ddr_wdata_mask[4]</Signal>
+                <Signal>ddr_wdata_mask[3]</Signal>
+                <Signal>ddr_wdata_mask[2]</Signal>
+                <Signal>ddr_wdata_mask[1]</Signal>
+                <Signal>ddr_wdata_mask[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">ddr_data_ready</Signal>
+            <Signal capture_enable="true">ddr_cmd_ready</Signal>
+            <Signal capture_enable="true">ddr_cmd</Signal>
+            <Signal capture_enable="true">ddr_cmd_en</Signal>
+            <Signal capture_enable="true">ddr_wdata_en</Signal>
+            <Bus capture_enable="true" name="ddr_rd_data[127:0]">
+                <Signal>ddr_rd_data[127]</Signal>
+                <Signal>ddr_rd_data[126]</Signal>
+                <Signal>ddr_rd_data[125]</Signal>
+                <Signal>ddr_rd_data[124]</Signal>
+                <Signal>ddr_rd_data[123]</Signal>
+                <Signal>ddr_rd_data[122]</Signal>
+                <Signal>ddr_rd_data[121]</Signal>
+                <Signal>ddr_rd_data[120]</Signal>
+                <Signal>ddr_rd_data[119]</Signal>
+                <Signal>ddr_rd_data[118]</Signal>
+                <Signal>ddr_rd_data[117]</Signal>
+                <Signal>ddr_rd_data[116]</Signal>
+                <Signal>ddr_rd_data[115]</Signal>
+                <Signal>ddr_rd_data[114]</Signal>
+                <Signal>ddr_rd_data[113]</Signal>
+                <Signal>ddr_rd_data[112]</Signal>
+                <Signal>ddr_rd_data[111]</Signal>
+                <Signal>ddr_rd_data[110]</Signal>
+                <Signal>ddr_rd_data[109]</Signal>
+                <Signal>ddr_rd_data[108]</Signal>
+                <Signal>ddr_rd_data[107]</Signal>
+                <Signal>ddr_rd_data[106]</Signal>
+                <Signal>ddr_rd_data[105]</Signal>
+                <Signal>ddr_rd_data[104]</Signal>
+                <Signal>ddr_rd_data[103]</Signal>
+                <Signal>ddr_rd_data[102]</Signal>
+                <Signal>ddr_rd_data[101]</Signal>
+                <Signal>ddr_rd_data[100]</Signal>
+                <Signal>ddr_rd_data[99]</Signal>
+                <Signal>ddr_rd_data[98]</Signal>
+                <Signal>ddr_rd_data[97]</Signal>
+                <Signal>ddr_rd_data[96]</Signal>
+                <Signal>ddr_rd_data[95]</Signal>
+                <Signal>ddr_rd_data[94]</Signal>
+                <Signal>ddr_rd_data[93]</Signal>
+                <Signal>ddr_rd_data[92]</Signal>
+                <Signal>ddr_rd_data[91]</Signal>
+                <Signal>ddr_rd_data[90]</Signal>
+                <Signal>ddr_rd_data[89]</Signal>
+                <Signal>ddr_rd_data[88]</Signal>
+                <Signal>ddr_rd_data[87]</Signal>
+                <Signal>ddr_rd_data[86]</Signal>
+                <Signal>ddr_rd_data[85]</Signal>
+                <Signal>ddr_rd_data[84]</Signal>
+                <Signal>ddr_rd_data[83]</Signal>
+                <Signal>ddr_rd_data[82]</Signal>
+                <Signal>ddr_rd_data[81]</Signal>
+                <Signal>ddr_rd_data[80]</Signal>
+                <Signal>ddr_rd_data[79]</Signal>
+                <Signal>ddr_rd_data[78]</Signal>
+                <Signal>ddr_rd_data[77]</Signal>
+                <Signal>ddr_rd_data[76]</Signal>
+                <Signal>ddr_rd_data[75]</Signal>
+                <Signal>ddr_rd_data[74]</Signal>
+                <Signal>ddr_rd_data[73]</Signal>
+                <Signal>ddr_rd_data[72]</Signal>
+                <Signal>ddr_rd_data[71]</Signal>
+                <Signal>ddr_rd_data[70]</Signal>
+                <Signal>ddr_rd_data[69]</Signal>
+                <Signal>ddr_rd_data[68]</Signal>
+                <Signal>ddr_rd_data[67]</Signal>
+                <Signal>ddr_rd_data[66]</Signal>
+                <Signal>ddr_rd_data[65]</Signal>
+                <Signal>ddr_rd_data[64]</Signal>
+                <Signal>ddr_rd_data[63]</Signal>
+                <Signal>ddr_rd_data[62]</Signal>
+                <Signal>ddr_rd_data[61]</Signal>
+                <Signal>ddr_rd_data[60]</Signal>
+                <Signal>ddr_rd_data[59]</Signal>
+                <Signal>ddr_rd_data[58]</Signal>
+                <Signal>ddr_rd_data[57]</Signal>
+                <Signal>ddr_rd_data[56]</Signal>
+                <Signal>ddr_rd_data[55]</Signal>
+                <Signal>ddr_rd_data[54]</Signal>
+                <Signal>ddr_rd_data[53]</Signal>
+                <Signal>ddr_rd_data[52]</Signal>
+                <Signal>ddr_rd_data[51]</Signal>
+                <Signal>ddr_rd_data[50]</Signal>
+                <Signal>ddr_rd_data[49]</Signal>
+                <Signal>ddr_rd_data[48]</Signal>
+                <Signal>ddr_rd_data[47]</Signal>
+                <Signal>ddr_rd_data[46]</Signal>
+                <Signal>ddr_rd_data[45]</Signal>
+                <Signal>ddr_rd_data[44]</Signal>
+                <Signal>ddr_rd_data[43]</Signal>
+                <Signal>ddr_rd_data[42]</Signal>
+                <Signal>ddr_rd_data[41]</Signal>
+                <Signal>ddr_rd_data[40]</Signal>
+                <Signal>ddr_rd_data[39]</Signal>
+                <Signal>ddr_rd_data[38]</Signal>
+                <Signal>ddr_rd_data[37]</Signal>
+                <Signal>ddr_rd_data[36]</Signal>
+                <Signal>ddr_rd_data[35]</Signal>
+                <Signal>ddr_rd_data[34]</Signal>
+                <Signal>ddr_rd_data[33]</Signal>
+                <Signal>ddr_rd_data[32]</Signal>
+                <Signal>ddr_rd_data[31]</Signal>
+                <Signal>ddr_rd_data[30]</Signal>
+                <Signal>ddr_rd_data[29]</Signal>
+                <Signal>ddr_rd_data[28]</Signal>
+                <Signal>ddr_rd_data[27]</Signal>
+                <Signal>ddr_rd_data[26]</Signal>
+                <Signal>ddr_rd_data[25]</Signal>
+                <Signal>ddr_rd_data[24]</Signal>
+                <Signal>ddr_rd_data[23]</Signal>
+                <Signal>ddr_rd_data[22]</Signal>
+                <Signal>ddr_rd_data[21]</Signal>
+                <Signal>ddr_rd_data[20]</Signal>
+                <Signal>ddr_rd_data[19]</Signal>
+                <Signal>ddr_rd_data[18]</Signal>
+                <Signal>ddr_rd_data[17]</Signal>
+                <Signal>ddr_rd_data[16]</Signal>
+                <Signal>ddr_rd_data[15]</Signal>
+                <Signal>ddr_rd_data[14]</Signal>
+                <Signal>ddr_rd_data[13]</Signal>
+                <Signal>ddr_rd_data[12]</Signal>
+                <Signal>ddr_rd_data[11]</Signal>
+                <Signal>ddr_rd_data[10]</Signal>
+                <Signal>ddr_rd_data[9]</Signal>
+                <Signal>ddr_rd_data[8]</Signal>
+                <Signal>ddr_rd_data[7]</Signal>
+                <Signal>ddr_rd_data[6]</Signal>
+                <Signal>ddr_rd_data[5]</Signal>
+                <Signal>ddr_rd_data[4]</Signal>
+                <Signal>ddr_rd_data[3]</Signal>
+                <Signal>ddr_rd_data[2]</Signal>
+                <Signal>ddr_rd_data[1]</Signal>
+                <Signal>ddr_rd_data[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">ddr_rd_valid</Signal>
+            <Signal capture_enable="true">rv_mem_rden</Signal>
+            <Signal capture_enable="true">rv_mem_busy</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>ldr_mem_wren</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="1" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="0" value1="0" trigger="1"/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <AoCore index="1" sample_clock="u_riscv/ROM_HCLK" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="10" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Signal capture_enable="true">rv_reset</Signal>
+            <Bus capture_enable="true" name="u_riscv/ROM_HRDATA[31:0]">
+                <Signal>u_riscv/ROM_HRDATA[31]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[30]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[29]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[28]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[27]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[26]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[25]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[24]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[23]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[22]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[21]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[20]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[19]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[18]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[17]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[16]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[15]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[14]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[13]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[12]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[11]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[10]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[9]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[8]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[7]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[6]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[5]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[4]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[3]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[2]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[1]</Signal>
+                <Signal>u_riscv/ROM_HRDATA[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_riscv/ROM_HADDR[31:0]">
+                <Signal>u_riscv/ROM_HADDR[31]</Signal>
+                <Signal>u_riscv/ROM_HADDR[30]</Signal>
+                <Signal>u_riscv/ROM_HADDR[29]</Signal>
+                <Signal>u_riscv/ROM_HADDR[28]</Signal>
+                <Signal>u_riscv/ROM_HADDR[27]</Signal>
+                <Signal>u_riscv/ROM_HADDR[26]</Signal>
+                <Signal>u_riscv/ROM_HADDR[25]</Signal>
+                <Signal>u_riscv/ROM_HADDR[24]</Signal>
+                <Signal>u_riscv/ROM_HADDR[23]</Signal>
+                <Signal>u_riscv/ROM_HADDR[22]</Signal>
+                <Signal>u_riscv/ROM_HADDR[21]</Signal>
+                <Signal>u_riscv/ROM_HADDR[20]</Signal>
+                <Signal>u_riscv/ROM_HADDR[19]</Signal>
+                <Signal>u_riscv/ROM_HADDR[18]</Signal>
+                <Signal>u_riscv/ROM_HADDR[17]</Signal>
+                <Signal>u_riscv/ROM_HADDR[16]</Signal>
+                <Signal>u_riscv/ROM_HADDR[15]</Signal>
+                <Signal>u_riscv/ROM_HADDR[14]</Signal>
+                <Signal>u_riscv/ROM_HADDR[13]</Signal>
+                <Signal>u_riscv/ROM_HADDR[12]</Signal>
+                <Signal>u_riscv/ROM_HADDR[11]</Signal>
+                <Signal>u_riscv/ROM_HADDR[10]</Signal>
+                <Signal>u_riscv/ROM_HADDR[9]</Signal>
+                <Signal>u_riscv/ROM_HADDR[8]</Signal>
+                <Signal>u_riscv/ROM_HADDR[7]</Signal>
+                <Signal>u_riscv/ROM_HADDR[6]</Signal>
+                <Signal>u_riscv/ROM_HADDR[5]</Signal>
+                <Signal>u_riscv/ROM_HADDR[4]</Signal>
+                <Signal>u_riscv/ROM_HADDR[3]</Signal>
+                <Signal>u_riscv/ROM_HADDR[2]</Signal>
+                <Signal>u_riscv/ROM_HADDR[1]</Signal>
+                <Signal>u_riscv/ROM_HADDR[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_riscv/ROM_HTRANS[1:0]">
+                <Signal>u_riscv/ROM_HTRANS[1]</Signal>
+                <Signal>u_riscv/ROM_HTRANS[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">u_riscv/ROM_HREADY</Signal>
+            <Signal capture_enable="true">u_riscv/ROM_HRESP</Signal>
+            <Signal capture_enable="true">u_riscv/ROM_HWRITE</Signal>
+            <Signal capture_enable="true">u_riscv/ROM_HRSTN</Signal>
+            <Bus capture_enable="true" name="DDR_HRDATA[63:0]">
+                <Signal>DDR_HRDATA[63]</Signal>
+                <Signal>DDR_HRDATA[62]</Signal>
+                <Signal>DDR_HRDATA[61]</Signal>
+                <Signal>DDR_HRDATA[60]</Signal>
+                <Signal>DDR_HRDATA[59]</Signal>
+                <Signal>DDR_HRDATA[58]</Signal>
+                <Signal>DDR_HRDATA[57]</Signal>
+                <Signal>DDR_HRDATA[56]</Signal>
+                <Signal>DDR_HRDATA[55]</Signal>
+                <Signal>DDR_HRDATA[54]</Signal>
+                <Signal>DDR_HRDATA[53]</Signal>
+                <Signal>DDR_HRDATA[52]</Signal>
+                <Signal>DDR_HRDATA[51]</Signal>
+                <Signal>DDR_HRDATA[50]</Signal>
+                <Signal>DDR_HRDATA[49]</Signal>
+                <Signal>DDR_HRDATA[48]</Signal>
+                <Signal>DDR_HRDATA[47]</Signal>
+                <Signal>DDR_HRDATA[46]</Signal>
+                <Signal>DDR_HRDATA[45]</Signal>
+                <Signal>DDR_HRDATA[44]</Signal>
+                <Signal>DDR_HRDATA[43]</Signal>
+                <Signal>DDR_HRDATA[42]</Signal>
+                <Signal>DDR_HRDATA[41]</Signal>
+                <Signal>DDR_HRDATA[40]</Signal>
+                <Signal>DDR_HRDATA[39]</Signal>
+                <Signal>DDR_HRDATA[38]</Signal>
+                <Signal>DDR_HRDATA[37]</Signal>
+                <Signal>DDR_HRDATA[36]</Signal>
+                <Signal>DDR_HRDATA[35]</Signal>
+                <Signal>DDR_HRDATA[34]</Signal>
+                <Signal>DDR_HRDATA[33]</Signal>
+                <Signal>DDR_HRDATA[32]</Signal>
+                <Signal>DDR_HRDATA[31]</Signal>
+                <Signal>DDR_HRDATA[30]</Signal>
+                <Signal>DDR_HRDATA[29]</Signal>
+                <Signal>DDR_HRDATA[28]</Signal>
+                <Signal>DDR_HRDATA[27]</Signal>
+                <Signal>DDR_HRDATA[26]</Signal>
+                <Signal>DDR_HRDATA[25]</Signal>
+                <Signal>DDR_HRDATA[24]</Signal>
+                <Signal>DDR_HRDATA[23]</Signal>
+                <Signal>DDR_HRDATA[22]</Signal>
+                <Signal>DDR_HRDATA[21]</Signal>
+                <Signal>DDR_HRDATA[20]</Signal>
+                <Signal>DDR_HRDATA[19]</Signal>
+                <Signal>DDR_HRDATA[18]</Signal>
+                <Signal>DDR_HRDATA[17]</Signal>
+                <Signal>DDR_HRDATA[16]</Signal>
+                <Signal>DDR_HRDATA[15]</Signal>
+                <Signal>DDR_HRDATA[14]</Signal>
+                <Signal>DDR_HRDATA[13]</Signal>
+                <Signal>DDR_HRDATA[12]</Signal>
+                <Signal>DDR_HRDATA[11]</Signal>
+                <Signal>DDR_HRDATA[10]</Signal>
+                <Signal>DDR_HRDATA[9]</Signal>
+                <Signal>DDR_HRDATA[8]</Signal>
+                <Signal>DDR_HRDATA[7]</Signal>
+                <Signal>DDR_HRDATA[6]</Signal>
+                <Signal>DDR_HRDATA[5]</Signal>
+                <Signal>DDR_HRDATA[4]</Signal>
+                <Signal>DDR_HRDATA[3]</Signal>
+                <Signal>DDR_HRDATA[2]</Signal>
+                <Signal>DDR_HRDATA[1]</Signal>
+                <Signal>DDR_HRDATA[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="DDR_HADDR[31:0]">
+                <Signal>DDR_HADDR[31]</Signal>
+                <Signal>DDR_HADDR[30]</Signal>
+                <Signal>DDR_HADDR[29]</Signal>
+                <Signal>DDR_HADDR[28]</Signal>
+                <Signal>DDR_HADDR[27]</Signal>
+                <Signal>DDR_HADDR[26]</Signal>
+                <Signal>DDR_HADDR[25]</Signal>
+                <Signal>DDR_HADDR[24]</Signal>
+                <Signal>DDR_HADDR[23]</Signal>
+                <Signal>DDR_HADDR[22]</Signal>
+                <Signal>DDR_HADDR[21]</Signal>
+                <Signal>DDR_HADDR[20]</Signal>
+                <Signal>DDR_HADDR[19]</Signal>
+                <Signal>DDR_HADDR[18]</Signal>
+                <Signal>DDR_HADDR[17]</Signal>
+                <Signal>DDR_HADDR[16]</Signal>
+                <Signal>DDR_HADDR[15]</Signal>
+                <Signal>DDR_HADDR[14]</Signal>
+                <Signal>DDR_HADDR[13]</Signal>
+                <Signal>DDR_HADDR[12]</Signal>
+                <Signal>DDR_HADDR[11]</Signal>
+                <Signal>DDR_HADDR[10]</Signal>
+                <Signal>DDR_HADDR[9]</Signal>
+                <Signal>DDR_HADDR[8]</Signal>
+                <Signal>DDR_HADDR[7]</Signal>
+                <Signal>DDR_HADDR[6]</Signal>
+                <Signal>DDR_HADDR[5]</Signal>
+                <Signal>DDR_HADDR[4]</Signal>
+                <Signal>DDR_HADDR[3]</Signal>
+                <Signal>DDR_HADDR[2]</Signal>
+                <Signal>DDR_HADDR[1]</Signal>
+                <Signal>DDR_HADDR[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="DDR_HTRANS[1:0]">
+                <Signal>DDR_HTRANS[1]</Signal>
+                <Signal>DDR_HTRANS[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">DDR_HREADY</Signal>
+            <Signal capture_enable="true">DDR_HWRITE</Signal>
+            <Signal capture_enable="true">DDR_HRSTN</Signal>
+            <Signal capture_enable="true">u_ahb_mem_adpt/valid_transfer</Signal>
+            <Signal capture_enable="true">u_ahb_mem_adpt/state</Signal>
+            <Signal capture_enable="true">u_ahb_mem_adpt/next_state</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>rv_reset</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="0" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <GAO_ID>0000000101011100</GAO_ID>
+</GAO_CONFIG>

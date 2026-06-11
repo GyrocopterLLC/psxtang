@@ -1,0 +1,157 @@
+<?xml version="1" encoding="UTF-8"?>
+<GAO_CONFIG>
+    <Version>3.0</Version>
+    <Mode>Standard</Mode>
+    <AoCore index="0" sample_clock="psx_clk1x" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="16" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Signal capture_enable="true">sdr_req</Signal>
+            <Bus capture_enable="true" name="sdr_addr[26:0]">
+                <Signal>sdr_addr[26]</Signal>
+                <Signal>sdr_addr[25]</Signal>
+                <Signal>sdr_addr[24]</Signal>
+                <Signal>sdr_addr[23]</Signal>
+                <Signal>sdr_addr[22]</Signal>
+                <Signal>sdr_addr[21]</Signal>
+                <Signal>sdr_addr[20]</Signal>
+                <Signal>sdr_addr[19]</Signal>
+                <Signal>sdr_addr[18]</Signal>
+                <Signal>sdr_addr[17]</Signal>
+                <Signal>sdr_addr[16]</Signal>
+                <Signal>sdr_addr[15]</Signal>
+                <Signal>sdr_addr[14]</Signal>
+                <Signal>sdr_addr[13]</Signal>
+                <Signal>sdr_addr[12]</Signal>
+                <Signal>sdr_addr[11]</Signal>
+                <Signal>sdr_addr[10]</Signal>
+                <Signal>sdr_addr[9]</Signal>
+                <Signal>sdr_addr[8]</Signal>
+                <Signal>sdr_addr[7]</Signal>
+                <Signal>sdr_addr[6]</Signal>
+                <Signal>sdr_addr[5]</Signal>
+                <Signal>sdr_addr[4]</Signal>
+                <Signal>sdr_addr[3]</Signal>
+                <Signal>sdr_addr[2]</Signal>
+                <Signal>sdr_addr[1]</Signal>
+                <Signal>sdr_addr[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="sdr_rd_dat[31:0]">
+                <Signal>sdr_rd_dat[31]</Signal>
+                <Signal>sdr_rd_dat[30]</Signal>
+                <Signal>sdr_rd_dat[29]</Signal>
+                <Signal>sdr_rd_dat[28]</Signal>
+                <Signal>sdr_rd_dat[27]</Signal>
+                <Signal>sdr_rd_dat[26]</Signal>
+                <Signal>sdr_rd_dat[25]</Signal>
+                <Signal>sdr_rd_dat[24]</Signal>
+                <Signal>sdr_rd_dat[23]</Signal>
+                <Signal>sdr_rd_dat[22]</Signal>
+                <Signal>sdr_rd_dat[21]</Signal>
+                <Signal>sdr_rd_dat[20]</Signal>
+                <Signal>sdr_rd_dat[19]</Signal>
+                <Signal>sdr_rd_dat[18]</Signal>
+                <Signal>sdr_rd_dat[17]</Signal>
+                <Signal>sdr_rd_dat[16]</Signal>
+                <Signal>sdr_rd_dat[15]</Signal>
+                <Signal>sdr_rd_dat[14]</Signal>
+                <Signal>sdr_rd_dat[13]</Signal>
+                <Signal>sdr_rd_dat[12]</Signal>
+                <Signal>sdr_rd_dat[11]</Signal>
+                <Signal>sdr_rd_dat[10]</Signal>
+                <Signal>sdr_rd_dat[9]</Signal>
+                <Signal>sdr_rd_dat[8]</Signal>
+                <Signal>sdr_rd_dat[7]</Signal>
+                <Signal>sdr_rd_dat[6]</Signal>
+                <Signal>sdr_rd_dat[5]</Signal>
+                <Signal>sdr_rd_dat[4]</Signal>
+                <Signal>sdr_rd_dat[3]</Signal>
+                <Signal>sdr_rd_dat[2]</Signal>
+                <Signal>sdr_rd_dat[1]</Signal>
+                <Signal>sdr_rd_dat[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="sdr_wr_dat[31:0]">
+                <Signal>sdr_wr_dat[31]</Signal>
+                <Signal>sdr_wr_dat[30]</Signal>
+                <Signal>sdr_wr_dat[29]</Signal>
+                <Signal>sdr_wr_dat[28]</Signal>
+                <Signal>sdr_wr_dat[27]</Signal>
+                <Signal>sdr_wr_dat[26]</Signal>
+                <Signal>sdr_wr_dat[25]</Signal>
+                <Signal>sdr_wr_dat[24]</Signal>
+                <Signal>sdr_wr_dat[23]</Signal>
+                <Signal>sdr_wr_dat[22]</Signal>
+                <Signal>sdr_wr_dat[21]</Signal>
+                <Signal>sdr_wr_dat[20]</Signal>
+                <Signal>sdr_wr_dat[19]</Signal>
+                <Signal>sdr_wr_dat[18]</Signal>
+                <Signal>sdr_wr_dat[17]</Signal>
+                <Signal>sdr_wr_dat[16]</Signal>
+                <Signal>sdr_wr_dat[15]</Signal>
+                <Signal>sdr_wr_dat[14]</Signal>
+                <Signal>sdr_wr_dat[13]</Signal>
+                <Signal>sdr_wr_dat[12]</Signal>
+                <Signal>sdr_wr_dat[11]</Signal>
+                <Signal>sdr_wr_dat[10]</Signal>
+                <Signal>sdr_wr_dat[9]</Signal>
+                <Signal>sdr_wr_dat[8]</Signal>
+                <Signal>sdr_wr_dat[7]</Signal>
+                <Signal>sdr_wr_dat[6]</Signal>
+                <Signal>sdr_wr_dat[5]</Signal>
+                <Signal>sdr_wr_dat[4]</Signal>
+                <Signal>sdr_wr_dat[3]</Signal>
+                <Signal>sdr_wr_dat[2]</Signal>
+                <Signal>sdr_wr_dat[1]</Signal>
+                <Signal>sdr_wr_dat[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">sdr_rd_req</Signal>
+            <Signal capture_enable="true">sdr_rd_rdy</Signal>
+            <Signal capture_enable="true">sdr_wr_req</Signal>
+            <Signal capture_enable="true">sdr_wr_rdy</Signal>
+            <Signal capture_enable="true">sdr_ack</Signal>
+            <Signal capture_enable="true">sdr_rnw</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>sdr_req</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="1" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <GAO_ID>0000000100110100</GAO_ID>
+</GAO_CONFIG>

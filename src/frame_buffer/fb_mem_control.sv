@@ -1,17 +1,17 @@
 // variable naming notes:
-// clock domain is the prefix. "o" or "vout" for video output domain, 
+// clock domain is the prefix. "o" or "vout" for video output domain,
 // "vin" or "i" for video input domain, "mem" or "m" for DDR3 domain
 
 /* verilator lint_off WIDTHEXPAND */
 /* verilator lint_off WIDTHTRUNC */
 
 
-/*  TODO: 
+/*  TODO:
 
     implement frame slot
 
     Check which pixel counts we actually need. Pixels? Words? Or maybe just change
-    to bytes and address only on bytes? Would need a few other redos (addressing, 
+    to bytes and address only on bytes? Would need a few other redos (addressing,
     MEM_INCREMENT, all that jazz)
 */
 
@@ -40,11 +40,11 @@ module fb_mem_control #(
     input  logic [9:0]              vin_width_i,  // input image width (max: 1024)
     input  logic [8:0]              vin_height_i, // input image height (max: 512)
     input  logic                    vin_buf_wr_en_i, // Pixel ready to go to DDR3 FIFO
-    input  logic [PIXEL_SIZE-1:0]   vin_buf_data_i, 
+    input  logic [PIXEL_SIZE-1:0]   vin_buf_data_i,
     input  logic [9:0]              vin_buf_start_pixel_i, // Pixel value at the start of most recent burst
     input  logic [9:0]              vin_buf_start_word_i,
     input  logic [8:0]              vin_buf_line_i, // Line for that same burst
-    input  logic                    vin_buf_data_ready_i, // Burst has been filled 
+    input  logic                    vin_buf_data_ready_i, // Burst has been filled
     input  logic                    vin_buf_data_flush_i, // FIFO flush command
     input  logic [9:0]              vin_line_length_i, // Length of a line counted in memory words
     input  logic [1:0]              vin_frame_slot_i, // triple buffering uses 3 slots. Increment on Vsync
@@ -63,7 +63,7 @@ module fb_mem_control #(
 
 // tabs = 4 spaces
 
-/* 
+/*
 FUNCTIONALITY OF THIS MODULE:
 
 Video input side:
@@ -184,7 +184,7 @@ always_comb begin
     if (vout_buf_rd_en_i) begin
 
         // must pop if the next request will have to use new FIFO data
-        // that would be if the current alignment pointer is between PIX_BYTES 
+        // that would be if the current alignment pointer is between PIX_BYTES
         // and 2*PIX_BYTES from the end of the FIFO word
 
         // if we're closer than PIX_BYTES, we should have already popped
@@ -225,7 +225,7 @@ always_ff @(posedge vout_clk_i or negedge rstn_i) begin
                     end
                 end
             end
-            
+
             if (int'(o_align) > (MEM_BYTES - PIX_BYTES)) begin
                 // append old saved bytes to this read
                 for (o = 0; o < (PIX_BYTES-1); o = o + 1) begin
@@ -250,7 +250,7 @@ end
 logic m_fifo_pop;
 logic [5:0] m_input_fifo_count;
 
-cdc_fifo #(
+cdc_fifo_ssram #(
     .RD_D_SIZE(MEMORY_WIDTH),
     .WR_D_SIZE(MEMORY_WIDTH),
     .RD_DEPTH(32),
@@ -276,7 +276,7 @@ cdc_fifo #(
     .Full()
 );
 
-cdc_fifo #(
+cdc_fifo_ssram #(
     .RD_D_SIZE(MEMORY_WIDTH),
     .WR_D_SIZE(MEMORY_WIDTH),
     .RD_DEPTH(32),
@@ -317,7 +317,7 @@ logic [ADDR_WIDTH-1:0] o_rd_addr;
 always_comb begin
     i_wr_addr = vin_buf_start_word_i;
     i_wr_addr[i_addr_shift +: 9] = vin_buf_line_i;
-    if (vin_frame_slot_i != 2'd3) 
+    if (vin_frame_slot_i != 2'd3)
         i_wr_addr[(i_addr_shift+9) +: 2] = vin_frame_slot_i;
     else
         i_wr_addr[(i_addr_shift+9) +: 2] = 2'b00;
@@ -377,9 +377,9 @@ always_ff @(posedge vout_clk_i or negedge rstn_i) begin
             endcase
         end
     end
-end            
+end
 
-always_comb begin 
+always_comb begin
     o_rd_addr = vout_buf_rd_word_i;
     o_rd_addr[i_addr_shift +: 9] = vout_buf_rd_line_i;
     if (o_frame_slot != 2'd0)
@@ -388,7 +388,7 @@ always_comb begin
         o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
 end
 
-typedef enum logic[1:0] { 
+typedef enum logic[1:0] {
     IDLE,
     READ,
     WRITE
@@ -412,35 +412,35 @@ logic [FLUSH_TIMER_LEN-1:0] m_flush_req_d;
 logic [MEM_BURST_WIDTH:0] m_words_to_write;
 
 cdc_pulse write_req_cdc(
-    .rstn(rstn_i),
-    .clk_src(vin_clk_i),
-    .clk_dest(mem_clk_i),
-    .pulse_src(vin_buf_data_ready_i),
-    .pulse_dest(m_write_req)
+    .rstn_i(rstn_i),
+    .clk_src_i(vin_clk_i),
+    .clk_dest_i(mem_clk_i),
+    .pulse_src_i(vin_buf_data_ready_i),
+    .pulse_dest_o(m_write_req)
 );
 
 cdc_pulse write_flush_cdc(
-    .rstn(rstn_i),
-    .clk_src(vin_clk_i),
-    .clk_dest(mem_clk_i),
-    .pulse_src(vin_buf_data_flush_i),
-    .pulse_dest(m_flush_req)
+    .rstn_i(rstn_i),
+    .clk_src_i(vin_clk_i),
+    .clk_dest_i(mem_clk_i),
+    .pulse_src_i(vin_buf_data_flush_i),
+    .pulse_dest_o(m_flush_req)
 );
 
 cdc_pulse read_req_cdc(
-    .rstn(rstn_i),
-    .clk_src(vout_clk_i),
-    .clk_dest(mem_clk_i),
-    .pulse_src(vout_buf_data_req_i),
-    .pulse_dest(m_read_req)
+    .rstn_i(rstn_i),
+    .clk_src_i(vout_clk_i),
+    .clk_dest_i(mem_clk_i),
+    .pulse_src_i(vout_buf_data_req_i),
+    .pulse_dest_o(m_read_req)
 );
 
 cdc_pulse read_complete_cdc(
-    .rstn(rstn_i),
-    .clk_src(mem_clk_i),
-    .clk_dest(vout_clk_i),
-    .pulse_src(m_read_complete),
-    .pulse_dest(vout_buf_rd_complete_o)
+    .rstn_i(rstn_i),
+    .clk_src_i(mem_clk_i),
+    .clk_dest_i(vout_clk_i),
+    .pulse_src_i(m_read_complete),
+    .pulse_dest_o(vout_buf_rd_complete_o)
 );
 
 assign mem_rd_en_o = (mem_state == READ) && (m_read_req_count < MEM_BURST_SIZE);
@@ -463,7 +463,7 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
     end else begin
         // Enforce a few cycles of delay after the flush request
         // This ensures that the last FIFO push from the video input
-        // side will be present in the memory clock domain, and the 
+        // side will be present in the memory clock domain, and the
         // read count will be updated correctly.
         m_flush_req_d <= {m_flush_req_d[(FLUSH_TIMER_LEN-2):0], m_flush_req};
 
@@ -487,7 +487,7 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
             if(m_read_req || m_read_pending) begin
                 mem_state <= READ;
                 m_read_pending <= 0;
-                mem_addr_o <= o_rd_addr; 
+                mem_addr_o <= o_rd_addr;
                 m_read_req_count <= 0;
                 if(m_write_req) begin // simultaneous requests, pend the write
                     m_write_pending <= 1;
@@ -502,7 +502,7 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
                 m_write_req_count <= 0;
                 m_words_to_write <= MEM_BURST_SIZE;
             end else if(m_flush_req_d[FLUSH_TIMER_LEN-1] || m_flush_pending) begin
-                // same as write, but only push the amount currently in 
+                // same as write, but only push the amount currently in
                 // the fifo. might not be a full burst number of words
                 mem_state <= WRITE;
                 m_flush_pending <= 0;
@@ -533,7 +533,7 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
                 mem_state <= IDLE;
                 m_write_complete <= 1;
             end
-            
+
         end
         default: begin
             mem_state <= IDLE;
@@ -552,7 +552,7 @@ function logic[$clog2(MAX_LINE_WIDTH):0] calc_line_width (input logic [9:0] line
 endfunction
 
 endmodule
-
+/*
 module cdc_pulse
 (
     input  logic rstn,
@@ -570,7 +570,7 @@ always_ff @(posedge clk_src or negedge rstn) begin
     if(!rstn) begin
         src_toggle <= 0;
     end else begin
-        if(pulse_src) 
+        if(pulse_src)
             src_toggle <= ~src_toggle;
     end
 end
@@ -586,3 +586,4 @@ end
 assign pulse_dest = dest_toggle[2] ^ dest_toggle[1];
 
 endmodule
+*/
