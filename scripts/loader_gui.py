@@ -91,6 +91,7 @@ class gui:
         self.bytes_sent = 0
         self.total_bytes = 0
 
+        self.console_enabled = False
         self.console_buffer = ""
         self.clear_console = False
         self.quit_listener_now = False
@@ -199,9 +200,10 @@ class gui:
                 if self.ser.in_waiting > 0:
                     newbytes = self.ser.read(self.ser.in_waiting)
                     logger.debug(f"got {len(newbytes)} bytes: {newbytes}")
-                    self.console_buffer = (
-                        self.console_buffer + ":" + newbytes.hex(":").upper()
-                    )
+                    if self.console_enabled:
+                        self.console_buffer = (
+                            self.console_buffer + ":" + newbytes.hex(":").upper()
+                        )
                     self.rx_buf.extend(newbytes)
                     pktrx, cmd, params, newpos = decode_serial_packet(
                         bytes(self.rx_buf)
@@ -323,26 +325,31 @@ class gui:
 
         if self.is_connected:
             imgui.separator_text("Console Output")
-            imgui.begin_child(
-                "Console", imgui.ImVec2(0, 200), imgui.ChildFlags_.borders
-            )
-
-            imgui.push_text_wrap_pos(400)
-            imgui.text_unformatted(self.console_buffer)
-            if self.autoscroll_console:
-                imgui.set_scroll_here_y(1.0)
-            imgui.pop_text_wrap_pos()
-            imgui.end_child()
-
-            clicked, newval = imgui.checkbox(
-                "Autoscroll Console", self.autoscroll_console
-            )
+            clicked, newval = imgui.checkbox("Show Console Log", self.console_enabled)
             if clicked:
-                self.autoscroll_console = newval
+                self.console_enabled = newval
 
-            imgui.same_line()
-            if imgui.button("  Clear Console  "):
-                self.clear_console = True
+            if self.console_enabled:
+                imgui.begin_child(
+                    "Console", imgui.ImVec2(0, 200), imgui.ChildFlags_.borders
+                )
+
+                imgui.push_text_wrap_pos(400)
+                imgui.text_unformatted(self.console_buffer)
+                if self.autoscroll_console:
+                    imgui.set_scroll_here_y(1.0)
+                imgui.pop_text_wrap_pos()
+                imgui.end_child()
+
+                clicked, newval = imgui.checkbox(
+                    "Autoscroll Console", self.autoscroll_console
+                )
+                if clicked:
+                    self.autoscroll_console = newval
+
+                imgui.same_line()
+                if imgui.button("  Clear Console  "):
+                    self.clear_console = True
 
             imgui.begin_child(
                 "Temperature Plot", imgui.ImVec2(0, 400), imgui.ChildFlags_.borders
