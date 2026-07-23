@@ -1,5 +1,5 @@
 // variable naming notes:
-// clock domain is the prefix. "o" or "vout" for video output domain, 
+// clock domain is the prefix. "o" or "vout" for video output domain,
 // "vin" or "i" for video input domain, "mem" or "m" for DDR3 domain
 // `define FLUSH_AT_DATA_END
 // Module inputs all end with "_i", outputs end with "_o".
@@ -23,15 +23,18 @@ module fb_write_control #
     input  logic [7:0]              vin_g_i,
     input  logic [7:0]              vin_b_i,
 
+    input  logic                    vin_interlace_active_i,
+    input  logic                    vin_interlaced_frame_i, // True: this frame contains odd numbered lines (only if interlace active)
+
     input  logic [9:0]              vin_width_i,  // input image width (max: 1024)
     input  logic [8:0]              vin_height_i, // input image height (max: 512)
 
     output logic                    vin_buf_wr_en_o, // A new pixel is ready to go to memory FIFO
-    output logic [PIXEL_SIZE-1:0]   vin_buf_data_o, 
+    output logic [PIXEL_SIZE-1:0]   vin_buf_data_o,
     output logic [9:0]              vin_buf_start_pixel_o, // Pixel count at the start of most recent burst
     output logic [9:0]              vin_buf_start_word_o, // Memory data word count for start of most recent burst
     output logic [8:0]              vin_buf_line_o, // Line for that same burst
-    output logic                    vin_buf_data_ready_o, // Burst has been filled 
+    output logic                    vin_buf_data_ready_o, // Burst has been filled
     output logic                    vin_buf_data_flush_o, // FIFO flush command
     output logic [9:0]              vin_line_length_o, // Line length in number of memory words, calculated after first line
 
@@ -40,14 +43,14 @@ module fb_write_control #
 
 // tabs = 4 spaces
 
-/* 
+/*
 FUNCTIONALITY OF THIS MODULE:
 
 Video input ("vin") clock domain functions:
 - Reads input video data and outputs to external module FIFO
 - Every BURST_SIZE pixels issues a frame buffer memory write command, includes the
   target row / col start address of the burst.
-- Frame slot increments after every successfully written frame. It tells the read controller that a 
+- Frame slot increments after every successfully written frame. It tells the read controller that a
   full frame has been saved in memory. At start (or any resolution change) the frame slot is zero.
   Each non-zero value (1, 2, or 3) means that a full frame has been saved to that location in the buffer.
 */
@@ -68,7 +71,7 @@ logic [8:0]             i_current_line;
 `ifdef FLUSH_AT_DATA_END
 // don't let us flush the fifo RIGHT after a normal BURST_SIZE write has occurred
 // give it a little delay timer, this is a maximum of 32 cycles
-logic [4:0]             i_flush_timer; 
+logic [4:0]             i_flush_timer;
 logic                   i_flush_end_done; // flag so we only issue a flush for a single cycle
 `endif
 
@@ -126,7 +129,7 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
                 i_burst_pos <= 0;
                 vin_buf_start_pixel_o <= i_burst_start_pixel;
                 vin_buf_start_word_o <= i_burst_start_word;
-                vin_buf_line_o <= i_current_line;
+                vin_buf_line_o <= vin_interlace_active_i ? {i_current_line[7:0],vin_interlaced_frame_i} : i_current_line;
                 vin_buf_data_ready_o <= 1;
 `ifdef FLUSH_AT_DATA_END
                 i_flush_timer <= 5'b11111;
@@ -142,7 +145,7 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
             if ((i_flush_timer == 0) && (i_flush_end_done == 0)) begin
                 vin_buf_start_pixel_o <= i_burst_start_pixel;
                 vin_buf_start_word_o <= i_burst_start_word;
-                vin_buf_line_o <= i_current_line;
+                vin_buf_line_o <= vin_interlace_active_i ? {i_current_line[7:0],vin_interlaced_frame_i} : i_current_line;
                 vin_buf_data_flush_o <= 1; // only place this is set
                 i_flush_end_done <= 1;
             end
@@ -155,11 +158,11 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
         if (i_hsync_rising) begin
             if ((i_burst_start_pixel != 0) || (i_burst_pos != 0)) begin
                 // Only increment line counter when there have been pixels
-                // Hsync can rise right after vsync when no pixels have 
+                // Hsync can rise right after vsync when no pixels have
                 // been received, and we should not count that as a line
                 i_current_line <= i_current_line + 1;
-                
-                // while we probably only need to calculate line_length on the 
+
+                // while we probably only need to calculate line_length on the
                 // first complete line, setting it every time allows us to correct
                 // from a weird video data startup, and reset the line length
                 // when input resolution changes
@@ -177,9 +180,9 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
                 // less than BURST_SIZE pixels.
                 vin_buf_start_pixel_o <= i_burst_start_pixel;
                 vin_buf_start_word_o <= i_burst_start_word;
-                vin_buf_line_o <= i_current_line;
+                vin_buf_line_o <= vin_interlace_active_i ? {i_current_line[7:0],vin_interlaced_frame_i} : i_current_line;
                 vin_buf_data_flush_o <= 1; // only place this is set
-                // Note: vin_buf_data_ready_o is NOT set here. It would immediately write the 
+                // Note: vin_buf_data_ready_o is NOT set here. It would immediately write the
                 // memory FIFO to DDR, which might not include the final data word. That final
                 // word will be written after vin_buf_data_flush_o is asserted for a cycle.
             end
@@ -191,7 +194,8 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
         if (i_vsync_rising) begin
             i_current_line <= 0;
             // increment frame slot only if we received a full image -> we're on the final line
-            if (i_current_line == vin_height_i) begin
+            if ( ((!vin_interlace_active_i) && (i_current_line == vin_height_i)) ||
+                 ((vin_interlace_active_i) && (i_current_line == (vin_height_i >> 1)) && (vin_interlaced_frame_i)) ) begin
                 if (vin_frame_slot_o == 3)
                     vin_frame_slot_o <= 1;
                 else

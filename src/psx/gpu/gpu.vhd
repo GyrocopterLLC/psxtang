@@ -261,6 +261,7 @@ architecture arch of gpu is
    signal vram2vram_reqVRAMXPos     : unsigned(9 downto 0);
    signal vram2vram_reqVRAMYPos     : unsigned(8 downto 0);
    signal vram2vram_reqVRAMSize     : unsigned(10 downto 0);
+   signal vram2vram_reqVRAMSizeRounded     : unsigned(10 downto 0);
    signal vram2vram_vramLineEna     : std_logic;
    signal vram2vram_vramLineAddr    : unsigned(9 downto 0);
 
@@ -271,6 +272,7 @@ architecture arch of gpu is
    signal vram2cpu_reqVRAMXPos      : unsigned(9 downto 0);
    signal vram2cpu_reqVRAMYPos      : unsigned(8 downto 0);
    signal vram2cpu_reqVRAMSize      : unsigned(10 downto 0);
+   signal vram2cpu_reqVRAMSizeRounded      : unsigned(10 downto 0);
    signal vram2cpu_vramLineEna      : std_logic;
    signal vram2cpu_vramLineAddr     : unsigned(9 downto 0);
    signal vram2cpu_Fifo_Dout        : std_logic_vector(31 downto 0);
@@ -294,6 +296,7 @@ architecture arch of gpu is
    signal line_reqVRAMXPos          : unsigned(9 downto 0);
    signal line_reqVRAMYPos          : unsigned(8 downto 0);
    signal line_reqVRAMSize          : unsigned(10 downto 0);
+   signal line_reqVRAMSizeRounded          : unsigned(10 downto 0);
    signal line_vramLineEna          : std_logic;
    signal line_vramLineAddr         : unsigned(9 downto 0);
 
@@ -315,6 +318,7 @@ architecture arch of gpu is
    signal rect_reqVRAMXPos          : unsigned(9 downto 0);
    signal rect_reqVRAMYPos          : unsigned(8 downto 0);
    signal rect_reqVRAMSize          : unsigned(10 downto 0);
+   signal rect_reqVRAMSizeRounded          : unsigned(10 downto 0);
    signal rect_vramLineEna          : std_logic;
    signal rect_vramLineAddr         : unsigned(9 downto 0);
    signal rect_textPalNew           : std_logic;
@@ -344,6 +348,7 @@ architecture arch of gpu is
    signal poly_reqVRAMXPos          : unsigned(9 downto 0);
    signal poly_reqVRAMYPos          : unsigned(8 downto 0);
    signal poly_reqVRAMSize          : unsigned(10 downto 0);
+   signal poly_reqVRAMSizeRounded          : unsigned(10 downto 0);
    signal poly_vramLineEna          : std_logic;
    signal poly_vramLineAddr         : unsigned(9 downto 0);
    signal poly_drawModeRec          : unsigned(11 downto 0);
@@ -360,6 +365,7 @@ architecture arch of gpu is
    signal pipeline_reqVRAMXPos      : unsigned(9 downto 0);
    signal pipeline_reqVRAMYPos      : unsigned(8 downto 0);
    signal pipeline_reqVRAMSize      : unsigned(10 downto 0);
+   signal pipeline_reqVRAMSizeRounded      : unsigned(10 downto 0);
 
    signal pipeline_busy             : std_logic;
    signal pipeline_stall            : std_logic;
@@ -426,6 +432,7 @@ architecture arch of gpu is
    signal reqVRAMEnable             : std_logic;
    signal reqVRAMXPos               : unsigned(9 downto 0);
    signal reqVRAMXPos_dsp_in        : unsigned(9 downto 0);
+   signal reqVRAMSizeRounded        : unsigned(10 downto 0);
    signal reqVRAMSizeRounded_dsp_in : unsigned(10 downto 0);
    signal reqVRAMYPos               : unsigned(8 downto 0);
    signal reqVRAMSize               : unsigned(10 downto 0);
@@ -453,6 +460,7 @@ architecture arch of gpu is
    signal videoout_reqVRAMXPos      : unsigned(9 downto 0);
    signal videoout_reqVRAMYPos      : unsigned(8 downto 0);
    signal videoout_reqVRAMSize      : unsigned(10 downto 0);
+   signal videoout_reqVRAMSizeRounded      : unsigned(10 downto 0);
 
    -- direct framebuffer mode
    signal frameindex_current        : unsigned(1 downto 0) := (others => '0');
@@ -1112,6 +1120,7 @@ begin
       requestVRAMXPos      => vram2vram_reqVRAMXPos,
       requestVRAMYPos      => vram2vram_reqVRAMYPos,
       requestVRAMSize      => vram2vram_reqVRAMSize,
+      requestVRAMSizeRounded      => vram2vram_reqVRAMSizeRounded,
       requestVRAMIdle      => reqVRAMIdle,
       requestVRAMDone      => reqVRAMDone,
 
@@ -1158,6 +1167,7 @@ begin
       requestVRAMXPos      => vram2cpu_reqVRAMXPos,
       requestVRAMYPos      => vram2cpu_reqVRAMYPos,
       requestVRAMSize      => vram2cpu_reqVRAMSize,
+      requestVRAMSizeRounded      => vram2cpu_reqVRAMSizeRounded,
       requestVRAMIdle      => reqVRAMIdle,
       requestVRAMDone      => reqVRAMDone,
 
@@ -1229,6 +1239,7 @@ begin
       requestVRAMXPos      => line_reqVRAMXPos,
       requestVRAMYPos      => line_reqVRAMYPos,
       requestVRAMSize      => line_reqVRAMSize,
+      requestVRAMSizeRounded      => line_reqVRAMSizeRounded,
       requestVRAMIdle      => reqVRAMIdle,
       requestVRAMDone      => reqVRAMDone,
 
@@ -1284,6 +1295,7 @@ begin
       requestVRAMXPos      => rect_reqVRAMXPos,
       requestVRAMYPos      => rect_reqVRAMYPos,
       requestVRAMSize      => rect_reqVRAMSize,
+      requestVRAMSizeRounded      => rect_reqVRAMSizeRounded,
       requestVRAMIdle      => reqVRAMIdle,
       requestVRAMDone      => reqVRAMDone,
 
@@ -1369,6 +1381,7 @@ begin
       requestVRAMXPos      => poly_reqVRAMXPos,
       requestVRAMYPos      => poly_reqVRAMYPos,
       requestVRAMSize      => poly_reqVRAMSize,
+      requestVRAMSizeRounded      => poly_reqVRAMSizeRounded,
       requestVRAMIdle      => reqVRAMIdle,
       requestVRAMDone      => reqVRAMDone,
 
@@ -1448,6 +1461,7 @@ begin
       requestVRAMXPos      => pipeline_reqVRAMXPos,
       requestVRAMYPos      => pipeline_reqVRAMYPos,
       requestVRAMSize      => pipeline_reqVRAMSize,
+      requestVRAMSizeRounded      => pipeline_reqVRAMSizeRounded,
       requestVRAMIdle      => reqVRAMIdle,
       requestVRAMDone      => reqVRAMDone,
       vram_DOUT            => vram_DOUT,
@@ -1627,6 +1641,9 @@ begin
    reqVRAMYPos   <= vram2vram_reqVRAMYPos   or vram2cpu_reqVRAMYPos   or line_reqVRAMYPos   or rect_reqVRAMYPos   or poly_reqVRAMYPos   or pipeline_reqVRAMYPos   or videoout_reqVRAMYPos  ;
    reqVRAMSize   <= vram2vram_reqVRAMSize   or vram2cpu_reqVRAMSize   or line_reqVRAMSize   or rect_reqVRAMSize   or poly_reqVRAMSize   or pipeline_reqVRAMSize   or videoout_reqVRAMSize  ;
 
+   reqVRAMSizeRounded <= vram2vram_reqVRAMSizeRounded   or vram2cpu_reqVRAMSizeRounded   or line_reqVRAMSizeRounded   or rect_reqVRAMSizeRounded
+                            or poly_reqVRAMSizeRounded  or pipeline_reqVRAMSizeRounded   or videoout_reqVRAMSizeRounded  ;
+
    vramLineAddr  <= vram2vram_vramLineAddr when vram2vram_vramLineEna else
                     vram2cpu_vramLineAddr when vram2cpu_vramLineEna else
                     line_vramLineAddr  when line_vramLineEna else
@@ -1647,7 +1664,7 @@ port map(
 
    -- vram access
    process (clk2x)
-      variable reqVRAMSizeRounded : unsigned(10 downto 0);
+      --variable reqVRAMSizeRounded : unsigned(10 downto 0);
    begin
       if rising_edge(clk2x) then
 
@@ -1691,14 +1708,14 @@ port map(
                   if ((ce = '1' or (videoout_reqVRAMEnable = '1' and savestate_busy = '0')) and (vram_WE = '0' or vram_BUSY = '0') and vram_pause = '0') then
                      if (reqVRAMEnable = '1') then
                         reqVRAMStore  <= (not pipeline_reqVRAMEnable) and (not videoout_reqVRAMEnable);
-                        reqVRAMSizeRounded := reqVRAMSize;
-                        if (reqVRAMSize(1 downto 0) /= "00") then -- round up read size to full 4*16bit
-                           reqVRAMSizeRounded(10 downto 2) := reqVRAMSizeRounded(10 downto 2) + 1;
-                        end if;
-                        if (reqVRAMXPos(1 downto 0) /= "00" and ((to_integer(reqVRAMXPos(1 downto 0)) + to_integer(reqVRAMSize) > 4))) then
-                           reqVRAMSizeRounded(10 downto 2) := reqVRAMSizeRounded(10 downto 2) + 1;
-                        end if;
-                        if (reqVRAMSizeRounded > 1024) then reqVRAMSizeRounded := to_unsigned(1024, 11); end if;
+                        --reqVRAMSizeRounded := reqVRAMSize;
+                        --if (reqVRAMSize(1 downto 0) /= "00") then -- round up read size to full 4*16bit
+                        --   reqVRAMSizeRounded(10 downto 2) := reqVRAMSizeRounded(10 downto 2) + 1;
+                        --end if;
+                        --if (reqVRAMXPos(1 downto 0) /= "00" and ((to_integer(reqVRAMXPos(1 downto 0)) + to_integer(reqVRAMSize) > 4))) then
+                        --   reqVRAMSizeRounded(10 downto 2) := reqVRAMSizeRounded(10 downto 2) + 1;
+                        --end if;
+                        --if (reqVRAMSizeRounded > 1024) then reqVRAMSizeRounded := to_unsigned(1024, 11); end if;
                         vramState     <= READVRAM;
                         vram_ADDR     <= x"00" & std_logic_vector(reqVRAMYPos) & std_logic_vector(reqVRAMXPos(9 downto 2)) & "000";
                         if (videoout_reqVRAMEnable = '1' and videoout_reqRAMMirror = '1') then
@@ -2050,6 +2067,7 @@ port map(
       requestVRAMXPos            => videoout_reqVRAMXPos,
       requestVRAMYPos            => videoout_reqVRAMYPos,
       requestVRAMSize            => videoout_reqVRAMSize,
+      requestVRAMSizeRounded     => videoout_reqVRAMSizeRounded,
       requestVRAMIdle            => VRAMIdle and (not vram_pause),
       requestVRAMDone            => reqVRAMDone,
 

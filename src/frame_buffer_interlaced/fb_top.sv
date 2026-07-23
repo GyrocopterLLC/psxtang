@@ -33,7 +33,7 @@ module frame_buffer_top #(
     input  logic [7:0]              vin_r_i,
     input  logic [7:0]              vin_g_i,
     input  logic [7:0]              vin_b_i,
-		input  logic                    vin_il_frame_i, // interlaced frame, alternates when input is interlaced
+    input  logic                    vin_il_frame_i, // interlaced frame, alternates when input is interlaced
 
     input  logic [9:0]              vin_width_i,  // input image width (max: 1024)
     input  logic [8:0]              vin_height_i, // input image height (max: 512)
@@ -51,7 +51,7 @@ module frame_buffer_top #(
     output logic [7:0]              vout_g_o,
     output logic [7:0]              vout_b_o,
     output logic [10:0]             vout_h_count_o, // real pixel output counts
-    output logic [9:0]              vout_v_count_o, 
+    output logic [9:0]              vout_v_count_o,
 
     // ** Memory clock domain **
     input  logic                    mem_clk_i,
@@ -98,65 +98,61 @@ logic                   m_interlace_active;
 logic                   o_il_frame;
 logic                   m_il_frame;
 
-always_ff @(posedge vin_clk_i or negedge resetn_i) begin
-	if(!resetn_i) begin
-		il_count <= '0;
-		ifl1 <= '0;
-		ifl2 <= '0;
-		ivs1 <= '0;
-		ivs2 <= '0;
-		i_interlace_active <= '0;
-	end else begin
-		ifl1 <= vin_il_frame_i;
-		ifl2 <= ifl1;
+always_ff @(posedge vin_clk_i or negedge rstn_i) begin
+    if(!rstn_i) begin
+        il_count <= '0;
+        ifl1 <= '0;
+        ifl2 <= '0;
+        ivs1 <= '0;
+        ivs2 <= '0;
+        i_interlace_active <= '0;
+    end else begin
+        ifl1 <= vin_il_frame_i;
+        ifl2 <= ifl1;
 
-		ivs1 <= vin_vsync_i;
-		ivs2 <= ivs1;
+        ivs1 <= vin_vsync_i;
+        ivs2 <= ivs1;
 
-		if (ilf1 != ilf2) begin
-			il_count <= 3'b3;
-		end else if((il_count > 3'b0) && (ivs1 && (!ivs2))) begin
-			// rising edge vsync with interlaced already on
-			il_count <= il_count - 3'b1;
-		end 
+        if (ifl1 != ifl2) begin
+            il_count <= 3'd3;
+        end else if((il_count > 3'd0) && (ivs1 && (!ivs2))) begin
+            // rising edge vsync with interlaced already on
+            il_count <= il_count - 3'd1;
+        end
 
-		i_interlace_active <= (il_count > 3'b0);
-	end
+        i_interlace_active <= (il_count > 3'd0);
+    end
 end
 
-// cdc modules for two signals:
+// dual FF cdc modules for two signals:
 // - interlace active
 // - interlaced frame
-cdc_pulse ilact_to_mem_cdc(
+cdc_dualff ilact_to_mem_cdc(
     .rstn_i(rstn_i),
-    .clk_src_i(vin_clk_i),
+    .sig_src_i(i_interlace_active),
     .clk_dest_i(mem_clk_i),
-    .pulse_src_i(i_interlace_active),
-    .pulse_dest_o(m_interlace_active)
+    .sig_dest_o(m_interlace_active)
 );
 
-cdc_pulse ilact_to_vout_cdc(
+cdc_dualff ilact_to_vout_cdc(
     .rstn_i(rstn_i),
-    .clk_src_i(vin_clk_i),
+    .sig_src_i(i_interlace_active),
     .clk_dest_i(vout_clk_i),
-    .pulse_src_i(i_interlace_active),
-    .pulse_dest_o(o_interlace_active)
+    .sig_dest_o(o_interlace_active)
 );
 
-cdc_pulse ilframe_to_mem_cdc(
+cdc_dualff ilframe_to_mem_cdc(
     .rstn_i(rstn_i),
-    .clk_src_i(vin_clk_i),
+    .sig_src_i(vin_il_frame_i),
     .clk_dest_i(mem_clk_i),
-    .pulse_src_i(vin_il_frame_i),
-    .pulse_dest_o(m_il_frame)
+    .sig_dest_o(m_il_frame)
 );
 
-cdc_pulse ilframe_to_vout_cdc(
+cdc_dualff ilframe_to_vout_cdc(
     .rstn_i(rstn_i),
-    .clk_src_i(vin_clk_i),
+    .sig_src_i(vin_il_frame_i),
     .clk_dest_i(vout_clk_i),
-    .pulse_src_i(vin_il_frame_i),
-    .pulse_dest_o(o_il_frame)
+    .sig_dest_o(o_il_frame)
 );
 
 fb_mem_control
@@ -270,6 +266,9 @@ wrctrl
     .vin_r_i,
     .vin_g_i,
     .vin_b_i,
+
+    .vin_interlace_active_i(i_interlace_active),
+    .vin_interlaced_frame_i(vin_il_frame_i),
 
     .vin_width_i,
     .vin_height_i,

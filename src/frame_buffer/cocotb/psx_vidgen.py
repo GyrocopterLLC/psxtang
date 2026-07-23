@@ -4,12 +4,14 @@ from random import getrandbits
 from cv2 import imread
 
 class psx_vidgen:
-    def __init__(self, pixdiv = 8, hact=320, vact=240, htot=426, vtot=263, hsyncstart=26, hsyncend=56, vsyncstart=5, vsyncend=8, image=None):
-        
+    def __init__(self, pixdiv = 8, hact=320, vact=240, ilace=False, htot=426, vtot=263, hsyncstart=26, hsyncend=56, vsyncstart=5, vsyncend=8, image=None):
+
         if image is not None:
             self.image = imread(image)
             hact_im = self.image.shape[1]
             vact_im = self.image.shape[0]
+            if ilace:
+                vact_im = int(vact_im / 2)
             if hact != hact_im or vact != vact_im:
                 print("Mismatch input image to given video dimensions.")
                 assert(False)
@@ -24,22 +26,26 @@ class psx_vidgen:
         self.hsyncend = hsyncend
         self.vsyncstart = vsyncstart
         self.vsyncend = vsyncend
+        self.ilace = ilace
 
         self.quit_now = False
 
     def destroy(self):
         self.quit_now = True
 
-    async def run(self, clk_signal, ce_signal, de_signal, vs_signal, hs_signal, r_signal, g_signal, b_signal):
+    async def run(self, clk_signal, ce_signal, de_signal, vs_signal, hs_signal, r_signal, g_signal, b_signal, if_signal):
 
         ce_signal.value = 0
         de_signal.value = 0
         vs_signal.value = 0
         hs_signal.value = 0
+        if_signal.value = 0
 
         pixclk_count = 0
         pix_count = 0
         line_count = 0
+        iframe = False
+
         while not self.quit_now:
             await RisingEdge(clk_signal)
             pixclk_count += 1
@@ -58,19 +64,33 @@ class psx_vidgen:
                     hs_signal.value = 1
                 else:
                     hs_signal.value = 0
-                
+
+                # update interlace frame signal on the first hsync in vsync
+                # psx gpu actually does it about 8 pixels past hsync rising edge, but whatever
+                if line_count == self.vsyncstart:
+                    if pix_count == self.hsyncstart:
+                        if_signal.value = 1 if iframe else 0
+
                 if pix_count == self.htot:
                     pix_count = 0
                     line_count += 1
+                    cocotb.log.info(f"line count now {line_count}")
+                    if self.ilace:
+                        cocotb.log.info(f"vact_line now {2*(line_count - (self.vtot - self.vact)) + (1 if iframe else 0)}")
+                    else:
+                        cocotb.log.info(f"vact_line now {line_count - (self.vtot - self.vact)}")
 
                     if line_count >= self.vsyncstart and line_count < self.vsyncend:
                         vs_signal.value = 1
                     else:
                         vs_signal.value = 0
-                    
+
                     if line_count == self.vtot:
+                        if self.ilace:
+                            iframe = not iframe
+
                         line_count = 0
-            
+
             hblank = pix_count < (self.htot - self.hact)
             vblank = line_count < (self.vtot - self.vact)
             if hblank or vblank:
@@ -79,14 +99,17 @@ class psx_vidgen:
             else:
                 de_signal.value = 1
                 vidactive = True
-                
+
             if pixactive and vidactive:
                 if self.image is None:
                     r_signal.value = getrandbits(8)
                     g_signal.value = getrandbits(8)
                     b_signal.value = getrandbits(8)
                 else:
-                    vact_line = line_count - (self.vtot - self.vact)
+                    if self.ilace:
+                        vact_line = 2*(line_count - (self.vtot - self.vact)) + (1 if iframe else 0)
+                    else:
+                        vact_line = line_count - (self.vtot - self.vact)
                     hact_col = pix_count - (self.htot - self.hact)
                     r_signal.value = int(self.image[vact_line,hact_col,2])
                     g_signal.value = int(self.image[vact_line,hact_col,1])
@@ -95,7 +118,3 @@ class psx_vidgen:
                 r_signal.value = 0xFC
                 g_signal.value = 0xC0
                 b_signal.value = 0x18
-
-                
-
-

@@ -1,6 +1,6 @@
 library IEEE;
-use IEEE.std_logic_1164.all;  
-use IEEE.numeric_std.all;     
+use IEEE.std_logic_1164.all;
+use IEEE.numeric_std.all;
 
 package pGPU is
 
@@ -36,7 +36,7 @@ package pGPU is
       dither24                : std_logic;
       render24                : std_logic;
    end record;
-   
+
    type tvideoout_reports is record
       vsync                   : std_logic;
       irq_VBLANK              : std_logic;
@@ -48,7 +48,7 @@ package pGPU is
       activeLineLSB           : std_logic;
       dotclock                : std_logic;
    end record;
-  
+
    type tvideoout_ss is record
       interlacedDisplayField  : std_logic;
       nextHCount              : std_logic_vector(11 downto 0);
@@ -59,15 +59,15 @@ package pGPU is
       GPUSTAT_InterlaceField  : std_logic;
       GPUSTAT_DrawingOddline  : std_logic;
    end record;
-   
+
    type tvideoout_request is record
       fetch                   : std_logic;
       fetchsize               : unsigned(9 downto 0);
       lineInNext              : unsigned(8 downto 0);
       xpos                    : integer range 0 to 1023;
       lineDisp                : unsigned(8 downto 0);
-   end record;    
-   
+   end record;
+
    type tvideoout_out is record
       hsync             : std_logic;
       vsync             : std_logic;
@@ -77,8 +77,8 @@ package pGPU is
       DisplayHeight     : unsigned( 9 downto 0);
       DisplayWidthReal  : unsigned(10 downto 0);
       DisplayHeightReal : unsigned( 9 downto 0);
-      DisplayOffsetX    : unsigned( 9 downto 0); 
-      DisplayOffsetY    : unsigned( 8 downto 0); 
+      DisplayOffsetX    : unsigned( 9 downto 0);
+      DisplayOffsetY    : unsigned( 8 downto 0);
       ce                : std_logic;
       interlace         : std_logic;
       r                 : std_logic_vector(7 downto 0);
@@ -86,6 +86,30 @@ package pGPU is
       b                 : std_logic_vector(7 downto 0);
       isPal             : std_logic;
       hResMode          : std_logic_vector(2 downto 0);
-   end record; 
-   
+   end record;
+
+   function calc_size_rounded( VRAMSize : unsigned(10 downto 0);
+                               VRAMXPos : unsigned( 9 downto 0)) return unsigned;
+
 end package;
+
+package body pGPU is
+
+function calc_size_rounded( VRAMSize : unsigned(10 downto 0);
+                            VRAMXPos : unsigned( 9 downto 0)) return unsigned is
+    variable VRAMSizeRounded    : unsigned(10 downto 0);
+begin
+    VRAMSizeRounded := VRAMSize;
+    if (VRAMSize(1 downto 0) /= "00") then -- round up read size to full 4*16bit
+        VRAMSizeRounded(10 downto 2) := VRAMSizeRounded(10 downto 2) + 1;
+    end if;
+    if (VRAMXPos(1 downto 0) /= "00" and ((to_integer(VRAMXPos(1 downto 0)) + to_integer(VRAMSize) > 4))) then
+        VRAMSizeRounded(10 downto 2) := VRAMSizeRounded(10 downto 2) + 1;
+    end if;
+    if (VRAMSizeRounded > 1024) then
+        VRAMSizeRounded := to_unsigned(1024, 11);
+    end if;
+    return VRAMSizeRounded;
+end function;
+
+end pGPU;

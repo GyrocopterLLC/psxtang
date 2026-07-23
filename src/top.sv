@@ -49,7 +49,7 @@ output [2:0]    tmds_d_p,
 output [2:0]    tmds_d_n,
 
 // GPIO from PSX for testing
-inout       [7:0]   PSX_GPIO, // SDRAM_D2, D3, D4, D5, D6, D7, D15, D14 (U21, T21, R17, P16, T18, R18, W17, V17)
+// inout       [7:0]   PSX_GPIO, // SDRAM_D2, D3, D4, D5, D6, D7, D15, D14 (U21, T21, R17, P16, T18, R18, W17, V17)
 
 // SDRAM
 inout      [15:0]   SDRAM_DQ,    // 16 bit bidirectional data bus
@@ -61,22 +61,18 @@ output              SDRAM_nCS,   // a single chip select
 output              SDRAM_nWE,   // write enable
 output              SDRAM_nRAS,  // row address select
 output              SDRAM_nCAS,  // columns address select
-output              SDRAM_CLK,   // clock for chip
-
-// Randomizer in/out
-input               NC_BANK6_T3,
-output              NC_BANK6_W4
+output              SDRAM_CLK    // clock for chip
 
 );
-assign NC_BANK6_W4 = NC_BANK6_T3;
 // assign LOADER_TXD = 1'b1; // Idle (high) because we don't send anything
 
 localparam VIDEOID = 4;
 localparam VIDEO_REFRESH = 60.0;
 localparam CLKFRQ = 74250;
 localparam AUDIO_BIT_WIDTH = 16;
-localparam AUDIO_OUT_RATE = 32000;
-localparam AUDIO_DELAY = CLKFRQ * 1000 / AUDIO_OUT_RATE / 2;
+//localparam AUDIO_OUT_RATE = 32000;
+localparam AUDIO_OUT_RATE = 44100;
+//localparam AUDIO_DELAY = CLKFRQ * 1000 / AUDIO_OUT_RATE / 2;
 
 
 logic CORE_CLK;
@@ -226,10 +222,11 @@ logic   [7:0]       vout_r, vout_g, vout_b;
 logic   [10:0]      cx; // currently outputting x coordinate
 logic   [ 9:0]      cy; // currently outputting y coordinate
 
-logic               clk_audio; // 32kHz enable signal (not actually a clock)
-logic [$clog2(AUDIO_DELAY)-1:0] audio_divider;
+logic               clk_audio; // enable signal (not actually a clock)
+logic   [ 1:0]      clk_audio_hclk; // pulse output on hdmi clock domain
+//logic [$clog2(AUDIO_DELAY)-1:0] audio_divider;
 logic [AUDIO_BIT_WIDTH-1:0] audio_sample;
-logic               audio_ena;
+//logic               audio_ena;
 
 // super easy APB address mapping
 // and control signal routing based on the active PSEL, with a default fallback
@@ -329,9 +326,9 @@ logic   [ 7:0]      PSXDDR_BE;
 logic               PSXDDR_WE;
 logic               PSXDDR_RD;
 
-logic   [ 7:0]      psx_gpio_out;
-logic   [ 7:0]      psx_gpio_in;
-logic   [ 7:0]      psx_gpio_tris;
+// logic   [ 7:0]      psx_gpio_out;
+// logic   [ 7:0]      psx_gpio_in;
+// logic   [ 7:0]      psx_gpio_tris;
 
 // PLL_AE350 - clocks for the RISC-V hardware processor
 Gowin_PLL_AE350 u_Gowin_PLL_AE350
@@ -1002,9 +999,13 @@ psx_top upsx
     .video_hResMode(),
     .video_frameindex(),
 
-    .gpio_in(psx_gpio_in),
-    .gpio_out(psx_gpio_out),
-    .gpio_tris(psx_gpio_tris)
+    .sound_out_left(audio_sample[0]),
+    .sound_out_right(audio_sample[1]),
+    .sound_tick(clk_audio)
+
+    // .gpio_in(psx_gpio_in),
+    // .gpio_out(psx_gpio_out),
+    // .gpio_tris(psx_gpio_tris)
 );
 
 // Frame buffer
@@ -1048,25 +1049,34 @@ u_fb (
 );
 
 // Audio simulator
-sine_1kHz u_audio_gen(
-    .clk(clkhdmi),
-    .clk_ena(audio_ena),
-    .audio(audio_sample)
-);
+//sine_1kHz u_audio_gen(
+//    .clk(clkhdmi),
+//    .clk_ena(audio_ena),
+//    .audio(audio_sample)
+//);
 
-always_ff @(posedge clkhdmi) begin
-    if (RESETN) begin
-        audio_ena <= 1'b0;
-        if (audio_divider != (AUDIO_DELAY - 1))
-            audio_divider <= audio_divider + 1;
-        else begin
-            audio_divider <= 0;
-            clk_audio = ~clk_audio;     // generate audio clock @ 32Khz
-            if(clk_audio) // get new sample on falling edge
-                audio_ena <= 1'b1;
-        end
-    end
-end
+//always_ff @(posedge clkhdmi) begin
+//    if (RESETN) begin
+//        audio_ena <= 1'b0;
+//        if (audio_divider != (AUDIO_DELAY - 1))
+//            audio_divider <= audio_divider + 1;
+//        else begin
+//            audio_divider <= 0;
+//            clk_audio = ~clk_audio;     // generate audio clock @ 32Khz
+//            if(clk_audio) // get new sample on falling edge
+//                audio_ena <= 1'b1;
+//        end
+//    end
+//end
+
+cdc_pulse u_cdc_pulse_clk_audio
+(
+    .rstn_i(RESETN),
+    .clk_src_i(psx_clk1x),
+    .clk_dest_i(clkhdmi),
+    .pulse_src_i(clk_audio),
+    .pulse_dest_o(clk_audio_hclk)
+);
 
 // HDMI output.
 logic [2:0] tmds;
@@ -1086,7 +1096,7 @@ u_hdmi
 (
     .clk_pixel_x5(clkhdmi_x5),
     .clk_pixel(clkhdmi),
-    .clk_audio,
+    .clk_audio(clk_audio_hclk),
 //    .rgb({r, g, b}),
     .pixel_r(vout_r),
     .pixel_g(vout_g),
@@ -1112,17 +1122,17 @@ ELVDS_OBUF tmds_bufds [3:0] (
     .OB({tmds_clk_n, tmds_d_n})
 );
 
-genvar psx_gpio_i;
-generate
-    for (psx_gpio_i = 0; psx_gpio_i < 8; psx_gpio_i = psx_gpio_i + 1) begin: psx_gpio_iobuf
-        IOBUF u_iobuf_psx_gpio
-        (
-            .I(psx_gpio_out[psx_gpio_i]),
-            .O(psx_gpio_in[psx_gpio_i]),
-            .OEN(psx_gpio_tris[psx_gpio_i]),
-            .IO(PSX_GPIO[psx_gpio_i])
-        );
-    end
-endgenerate
+// genvar psx_gpio_i;
+// generate
+//     for (psx_gpio_i = 0; psx_gpio_i < 8; psx_gpio_i = psx_gpio_i + 1) begin: psx_gpio_iobuf
+//         IOBUF u_iobuf_psx_gpio
+//         (
+//             .I(psx_gpio_out[psx_gpio_i]),
+//             .O(psx_gpio_in[psx_gpio_i]),
+//             .OEN(psx_gpio_tris[psx_gpio_i]),
+//             .IO(PSX_GPIO[psx_gpio_i])
+//         );
+//     end
+// endgenerate
 
 endmodule

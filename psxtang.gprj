@@ -17,7 +17,7 @@
         <File path="src/Gowin_PLL_PSX/Gowin_PLL_PSX_mod.v" type="file.verilog" enable="1"/>
         <File path="src/Gowin_PLL_PSX/pll_clkvid.v" type="file.verilog" enable="1"/>
         <File path="src/Gowin_PLL_PSX/pll_clkvid_mod.v" type="file.verilog" enable="1"/>
-        <File path="src/Sine_1kHz_16b_32ksps.sv" type="file.verilog" enable="1"/>
+        <File path="src/Sine_1kHz_16b_32ksps.sv" type="file.verilog" enable="0"/>
         <File path="src/adc_control.sv" type="file.verilog" enable="1"/>
         <File path="src/ahb2wb_pipelined.sv" type="file.verilog" enable="1"/>
         <File path="src/apb2sdram.sv" type="file.verilog" enable="1"/>
@@ -85,6 +85,7 @@
         <File path="src/psx/divider.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dma.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_dif.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/dpram_mdec_11x64.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_same.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/export.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gpu/divider.vhd" type="file.vhdl" enable="1"/>
@@ -115,12 +116,17 @@
         <File path="src/psx/gte/gte_mac123_dsp.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gte/pGTE.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/irq.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/mdec.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/memctrl.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/memorymux.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/psx_ddr_adapter_cdc.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/savestates.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/spu/spram.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/spu/spu.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/spu/spu_gauss.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/spu/spu_ram.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/timer.vhd" type="file.vhdl" enable="1"/>
-        <File path="src/simple_gpio.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/simple_gpio.vhd" type="file.vhdl" enable="0"/>
         <File path="src/mem_load_testing.cst" type="file.cst" enable="1"/>
         <File path="src/mem_load_testing.sdc" type="file.sdc" enable="1"/>
         <File path="src/cpu_startup.rao" type="file.gao" enable="0"/>
