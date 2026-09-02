@@ -195,6 +195,8 @@ memctrl
     .vout_buf_rd_line_i(vout_buf_rd_line),
     .vout_buf_rd_pixel_i(vout_buf_rd_pixel),
     .vout_buf_rd_word_i(vout_buf_rd_word),
+    .vout_interlace_active_i(o_interlace_active),
+    .vout_il_frame_i(o_il_frame),
     .vout_buf_rd_complete_o(vout_buf_rd_complete),
     .vout_frame_update_i(vout_frame_update),
     .vout_buf_rd_en_i(vout_buf_rd_en),

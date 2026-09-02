@@ -194,12 +194,16 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
         if (i_vsync_rising) begin
             i_current_line <= 0;
             // increment frame slot only if we received a full image -> we're on the final line
+            // interlaced can only increment frame slot if it just finished the second half (odd lines)
+            // of a frame
             if ( ((!vin_interlace_active_i) && (i_current_line == vin_height_i)) ||
                  ((vin_interlace_active_i) && (i_current_line == (vin_height_i >> 1)) && (vin_interlaced_frame_i)) ) begin
-                if (vin_frame_slot_o == 3)
-                    vin_frame_slot_o <= 1;
-                else
-                    vin_frame_slot_o <= vin_frame_slot_o + 1;
+                case (vin_frame_slot_o)
+                2'd0:       vin_frame_slot_o <= 2'd1;
+                2'd1:       vin_frame_slot_o <= 2'd2;
+                2'd2:       vin_frame_slot_o <= 2'd0;
+                default:    vin_frame_slot_o <= 2'd0;
+                endcase
             end
         end
     end

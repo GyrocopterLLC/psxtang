@@ -55,6 +55,8 @@ module fb_mem_control #(
     input  logic [8:0]              vout_buf_rd_line_i,
     input  logic [9:0]              vout_buf_rd_pixel_i,
     input  logic [9:0]              vout_buf_rd_word_i, // Memory data word number for start of most recent burst
+    input  logic                    vout_interlace_active_i, // Video input is interlaced
+    input  logic                    vout_il_frame_i, // Currently active input frame => 0: odd lines frame, 1: even lines frame
     output logic                    vout_buf_rd_complete_o, // asserted when burst read is complete
     input  logic                    vout_frame_update_i, // used to latch the current frame slot in the triple buffer
     input  logic                    vout_buf_rd_en_i,
@@ -317,6 +319,8 @@ logic [ADDR_WIDTH-1:0] o_rd_addr;
 always_comb begin
     i_wr_addr = vin_buf_start_word_i;
     i_wr_addr[i_addr_shift +: 9] = vin_buf_line_i;
+    // only 3 spots
+    // slot 3 (which should never happen) writes to the same slot as 0
     if (vin_frame_slot_i != 2'd3)
         i_wr_addr[(i_addr_shift+9) +: 2] = vin_frame_slot_i;
     else
@@ -331,6 +335,9 @@ end
 logic [1:0] i_frame_slot_Gray;
 logic [1:0] o_frame_slot_Gray_cdc [0:1] = '{2{2'b00}};
 logic [1:0] o_frame_slot;
+// interlace video mode needs to latch the "half" slot, whether the
+// input is currently odd or even lines
+logic       o_il_frame; // already CDC'd in the fb_top module
 
 // convert video input frame slot to Gray code
 // super simple 2-bit binary-to-Gray conversion
@@ -375,17 +382,104 @@ always_ff @(posedge vout_clk_i or negedge rstn_i) begin
             2'b10:
                 o_frame_slot <= 2'b11;
             endcase
+            o_il_frame <= vout_il_frame_i;
         end
     end
 end
 
+// non interlaced version
+// always_comb begin
+//     o_rd_addr = vout_buf_rd_word_i;
+//     o_rd_addr[i_addr_shift +: 9] = vout_buf_rd_line_i;
+//     if (o_frame_slot != 2'd0)
+//         o_rd_addr[(i_addr_shift+9) +: 2] = (o_frame_slot - 2'd1);
+//     else
+//         o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+// end
+
+// interlaced version
+//
+// Truth table for frame slots / interlaced frame ID coming from the video input write controller
+/*
+                    ---=== TABLE FOR NON-INTERLACED INPUT ===---
+| Last completed frame  | Current frame (what the inputs show)  | What we need to output    |
+|-----------------------|---------------------------------------|---------------------------|
+|           0           |                 1                     |          0                |
+|           1           |                 2                     |          1                |
+|           2           |                 0                     |          2                |
+|-----------------------|---------------------------------------|---------------------------|
+
+                        ---=== TABLE FOR INTERLACED INPUT ===---
+                        First il_frame is 0 for even lines (0, 2, 4, 8...478)
+                        Second il_frame is 1 for odd lines (1, 3, 5, 9...479)
+                Output will choose different frame slots for odd or even lines
+| Last completed frame  | Current frame (what the inputs show)  | What we need to output    |
+|-----------------------|---------------------------------------|---------------------------|
+|           0 (0:even)  |                 0 (1:odd)             |    even: 0, odd: 2        |
+|           0 (1:odd)   |                 1 (0:even)            |    even: 0, odd: 0        |
+|           1 (0:even)  |                 1 (1:odd)             |    even: 1, odd: 0        |
+|           1 (1:odd)   |                 2 (0:even)            |    even: 1, odd: 1        |
+|           2 (0:even)  |                 2 (1:odd)             |    even: 2, odd: 1        |
+|           2 (1:odd)   |                 0 (0:even)            |    even: 2, odd: 2        |
+|-----------------------|---------------------------------------|---------------------------|
+
+*/
+
 always_comb begin
     o_rd_addr = vout_buf_rd_word_i;
     o_rd_addr[i_addr_shift +: 9] = vout_buf_rd_line_i;
-    if (o_frame_slot != 2'd0)
-        o_rd_addr[(i_addr_shift+9) +: 2] = (o_frame_slot - 2'd1);
-    else
-        o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+
+    if (vout_interlace_active_i) begin
+        if (o_il_frame) begin
+            // current frame is odd lines, last completed is even
+            if (vout_buf_rd_line_i[0]) begin
+                // requesting an odd line
+                case(o_frame_slot)
+                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
+                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
+                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
+                endcase
+            end else begin
+                // requesting an even line
+                case(o_frame_slot)
+                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
+                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
+                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
+                endcase
+            end
+        end else begin
+            // current frame is even lines, last completed input frame was odd lines
+            // NOTE:    There's no difference between even and odd line requests below,
+            //          but I'm keeping the code that way for similarity to the code above.
+            if (vout_buf_rd_line_i[0]) begin
+                // requesting an odd line
+                case(o_frame_slot)
+                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
+                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
+                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
+                endcase
+            end else begin
+                // requesting an even line
+                case(o_frame_slot)
+                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
+                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
+                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
+                endcase
+            end
+        end
+    end else begin
+        // non interlaced case
+        case(o_frame_slot)
+        2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
+        2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
+        2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
+        default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
+        endcase
+    end
 end
 
 typedef enum logic[1:0] {
