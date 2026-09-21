@@ -7,7 +7,15 @@ class psx_vidgen:
     def __init__(self, pixdiv = 8, hact=320, vact=240, ilace=False, htot=426, vtot=263, hsyncstart=26, hsyncend=56, vsyncstart=5, vsyncend=8, image=None):
 
         if image is not None:
-            self.image = imread(image)
+            self.im_idx = 0
+            if type(image) == str:
+                self.images = [image]
+            elif type(image) == list:
+                self.images = image
+            else:
+                assert False, "image input must be None, str, or list"
+
+            self.image = imread(image[0])
             hact_im = self.image.shape[1]
             vact_im = self.image.shape[0]
             if ilace:
@@ -16,7 +24,7 @@ class psx_vidgen:
                 print("Mismatch input image to given video dimensions.")
                 assert(False)
         else:
-            self.image = None
+            self.images = None
         self.pixdiv = pixdiv
         self.hact = hact
         self.vact = vact
@@ -29,6 +37,18 @@ class psx_vidgen:
         self.ilace = ilace
 
         self.quit_now = False
+
+    def load_image(self):
+        if self.images is not None:
+            self.image = imread(self.images[self.im_idx])
+            hact_im = self.image.shape[1]
+            vact_im = self.image.shape[0]
+            if self.ilace:
+                vact_im = int(vact_im / 2)
+            if self.hact != hact_im or self.vact != vact_im:
+                assert False, "Mismatch input image to given video dimensions."
+        else:
+            self.image = None
 
     def destroy(self):
         self.quit_now = True
@@ -45,6 +65,8 @@ class psx_vidgen:
         pix_count = 0
         line_count = 0
         iframe = False
+
+        self.load_image()
 
         while not self.quit_now:
             await RisingEdge(clk_signal)
@@ -67,18 +89,17 @@ class psx_vidgen:
 
                 # update interlace frame signal on the first hsync in vsync
                 # psx gpu actually does it about 8 pixels past hsync rising edge, but whatever
-                if line_count == self.vsyncstart:
-                    if pix_count == self.hsyncstart:
+                if line_count == self.vsyncstart and pix_count == self.hsyncstart:
                         if_signal.value = 1 if iframe else 0
 
                 if pix_count == self.htot:
                     pix_count = 0
                     line_count += 1
-                    cocotb.log.info(f"line count now {line_count}")
-                    if self.ilace:
-                        cocotb.log.info(f"vact_line now {2*(line_count - (self.vtot - self.vact)) + (1 if iframe else 0)}")
-                    else:
-                        cocotb.log.info(f"vact_line now {line_count - (self.vtot - self.vact)}")
+                    # cocotb.log.info(f"line count now {line_count}")
+                    # if self.ilace:
+                    #     cocotb.log.info(f"vact_line now {2*(line_count - (self.vtot - self.vact)) + (1 if iframe else 0)}")
+                    # else:
+                    #     cocotb.log.info(f"vact_line now {line_count - (self.vtot - self.vact)}")
 
                     if line_count >= self.vsyncstart and line_count < self.vsyncend:
                         vs_signal.value = 1
@@ -90,6 +111,9 @@ class psx_vidgen:
                             iframe = not iframe
 
                         line_count = 0
+                        if self.images is not None and self.im_idx < (len(self.images) - 1):
+                            self.im_idx += 1
+                            self.load_image()
 
             hblank = pix_count < (self.htot - self.hact)
             vblank = line_count < (self.vtot - self.vact)

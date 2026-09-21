@@ -1,3 +1,5 @@
+import sys
+
 import cocotb
 from cocotb.triggers import RisingEdge, FallingEdge, ClockCycles, Timer
 from cocotb.clock import Clock
@@ -5,6 +7,7 @@ import cv2
 import numpy as np
 from psx_vidgen import psx_vidgen
 from ddr_stub import ddr_stub
+from tqdm import tqdm
 
 quit_all_coro = False
 
@@ -54,7 +57,9 @@ async def test_fb(dut):
     # imgfilename = 'ResidentEvil-320x240.png'
     # imgfilename = 'Castlevania-299x224.png'
 
-    gg = cv2.imread(imgfilename)
+    images = [f'/mnt/d/fpga/psx_mister/cocotb/test_psx_frame{i:03}.jpg' for i in range(5,12)]
+
+    gg = cv2.imread(images[0])
 
     # initialize inputs to zero
     dut.rstn_i.value = 0
@@ -96,7 +101,7 @@ async def test_fb(dut):
     # start video input
     htot = gg.shape[1] + 106
     vtot = int(gg.shape[0]/2) + 23
-    vidgen = psx_vidgen(image = imgfilename,
+    vidgen = psx_vidgen(image = images,
                         hact=gg.shape[1],
                         vact=int(gg.shape[0]/2),
                         htot=htot,
@@ -109,9 +114,17 @@ async def test_fb(dut):
     # cocotb.start_soon(ddr3_reader(dut))
     cocotb.start_soon(ddrstub.run(dut))
 
-    for i in range(105):
-        await Timer(1, unit="ms")
-        dut._log.info(f"Test running... {i+1} ms")
+    total_time = 300 # ms
+    iteration_time = 0.1 # ms
+    with tqdm(total = total_time, desc='Simulation in progress', file=sys.__stderr__, dynamic_ncols=True, unit="ms",
+                  bar_format = "{desc}: {percentage:.3f}%|{bar}| {n:.1f}/{total_fmt} [{elapsed}<{remaining}") as pbar:
+            for i in range(int(total_time/iteration_time)):
+                await Timer(iteration_time, 'ms')
+                pbar.update(iteration_time)
+
+    # for i in range(105):
+    #     await Timer(1, unit="ms")
+    #     dut._log.info(f"Test running... {i+1} ms")
 
     vidgen.destroy()
     ddrstub.destroy()
