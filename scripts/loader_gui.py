@@ -1,15 +1,27 @@
+import codecs
 import os
 import struct
 import sys
+import time
+from queue import Queue, Empty
 from threading import Thread
 from typing import Tuple
 
 import numpy as np
 import serial
-from imgui_bundle import imgui, immapp, implot, portable_file_dialogs
+from imgui_bundle import imgui, immapp, implot, portable_file_dialogs, hello_imgui
 from loguru import logger
 from serial.serialutil import SerialException
 from serial.tools.list_ports import comports
+
+mono_font = None
+
+
+
+def load_fonts():
+    global mono_font
+    hello_imgui.imgui_default_settings.load_default_font_with_font_awesome_icons()
+    mono_font = hello_imgui.load_font("fonts/DroidSansMono.ttf", 15)  # path is relative to assets/
 
 MAX_CHUNK_SIZE = 512
 MIN_CHUNK_SIZE = 16
@@ -58,6 +70,101 @@ def decode_serial_packet(buf: bytes) -> Tuple[bool, int, bytes, int]:
     return (False, -1, b"", -1)
 
 
+class TermEmulator:
+    """
+    Minimal VT100-ish screen for the serial terminal.
+    Completed lines are frozen into a string; only the current (last) line is editable,
+    with a cursor column so \\b, \\r and erase sequences overwrite text instead of appending.
+    """
+
+    TAB_WIDTH = 8
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.frozen = ""        # all completed lines, each ending in \n
+        self.frozen_bytes = 0   # utf-8 length of frozen (imgui cursor positions are byte offsets)
+        self.line = []          # characters of the current line
+        self.col = 0            # cursor column in the current line
+        self.esc_state = None   # None, "esc" (got ESC), or "csi" (got ESC [)
+        self.esc_params = ""
+
+    @property
+    def text(self) -> str:
+        return self.frozen + "".join(self.line)
+
+    @property
+    def cursor_byte_pos(self) -> int:
+        return self.frozen_bytes + len("".join(self.line[:self.col]).encode("utf-8"))
+
+    def _put(self, ch: str):
+        if self.col < len(self.line):
+            self.line[self.col] = ch
+        else:
+            self.line.extend(" " * (self.col - len(self.line)))
+            self.line.append(ch)
+        self.col += 1
+
+    def _newline(self):
+        done = "".join(self.line).rstrip(" ") + "\n"
+        self.frozen += done
+        self.frozen_bytes += len(done.encode("utf-8"))
+        self.line = []
+        self.col = 0
+
+    def _csi(self, final: str):
+        params = [int(p) if p.isdigit() else 0 for p in self.esc_params.lstrip("?").split(";")]
+        n = params[0]
+        if final == "D":    # cursor left
+            self.col = max(0, self.col - max(n, 1))
+        elif final == "C":  # cursor right
+            self.col += max(n, 1)
+        elif final == "G":  # cursor to column (1-based)
+            self.col = max(n, 1) - 1
+        elif final == "K":  # erase in line: 0 = to end, 1 = to start, 2 = whole line
+            if n == 0:
+                del self.line[self.col:]
+            elif n == 1:
+                self.line[:self.col + 1] = [" "] * min(self.col + 1, len(self.line))
+            elif n == 2:
+                self.line = []
+        elif final == "P":  # delete characters at cursor
+            del self.line[self.col:self.col + max(n, 1)]
+        elif final == "@":  # insert blanks at cursor
+            self.line[self.col:self.col] = [" "] * max(n, 1)
+        elif final == "J" and n in (2, 3):  # clear screen
+            self.clear()
+        # anything else (colors 'm', cursor up/down, etc.) is ignored
+
+    def feed(self, data: str):
+        for ch in data:
+            if self.esc_state == "esc":
+                self.esc_state = "csi" if ch == "[" else None
+                self.esc_params = ""
+            elif self.esc_state == "csi":
+                if "\x40" <= ch <= "\x7e":
+                    self.esc_state = None
+                    self._csi(ch)
+                else:
+                    self.esc_params += ch
+            elif ch == "\x1b":
+                self.esc_state = "esc"
+            elif ch == "\n":
+                self._newline()
+            elif ch == "\r":
+                self.col = 0
+            elif ch == "\b":
+                self.col = max(0, self.col - 1)
+            elif ch == "\t":
+                self.col = (self.col // self.TAB_WIDTH + 1) * self.TAB_WIDTH
+            elif ch == "\x0c":  # form feed, often used as clear screen
+                self.clear()
+            elif ch >= " " and ch != "\x7f":
+                self._put(ch)
+            # other control chars (bell, NUL, ...) are dropped
+
+
 class gui:
     def __init__(self):
         self.ser = serial.Serial()
@@ -75,7 +182,7 @@ class gui:
             "2000000",
         ]
 
-        self.combo_baud_selected = 3  # 38400
+        self.combo_baud_selected = 5  # 115200
 
         self.combo_comport_selected = 0
         self.is_connected = False
@@ -100,8 +207,23 @@ class gui:
         self.rx_buf = bytearray()
         self.autoscroll_console = True
 
-        self.temp_plot_data = np.zeros(101)
+        self.temp_plot_data = np.zeros((2,101))
         self.temp_plot_xs = np.linspace(0, 1, 101)
+
+        # Terminal variables
+        self.term_ser = serial.Serial()
+        self.term_combo_baud_selected = 3  # 38400
+        self.term_combo_comport_selected = 0
+        self.term_is_connected = False
+        self.term_console_buffer = ""
+        self.term_emu = TermEmulator()
+        self.term_clear_console = False
+        self.term_quit_listener_now = False
+        self.term_listener_thread = None
+        self.term_rx_queue = Queue()
+        self.term_autoscroll_console = True
+        self.term_input_buf = ""
+        self.is_terminal_focused = False
 
     def list_ports(self):
         self.combo_comport_list = []
@@ -128,6 +250,29 @@ class gui:
                 self.is_connected = True
                 logger.debug("success")
                 self.create_com_listener()
+        except SerialException as e:
+            logger.error("Could not connect to comport. " + str(e))
+
+    def term_connect(self):
+        selected_port = self.combo_comport_list[self.term_combo_comport_selected].split(",")[
+            0
+        ]
+        selected_baud = int(self.baud_list[self.term_combo_baud_selected])
+
+        try:
+            if self.term_is_connected:
+                logger.debug("disconnecting port")
+                self.term_quit_listener_now = True
+                if self.term_listener_thread is not None and self.term_listener_thread.is_alive():
+                    self.term_listener_thread.join()
+                self.term_ser.close()
+                self.term_is_connected = False
+            else:
+                logger.debug(f"connecting to {selected_port} at {selected_baud} baud")
+                self.term_ser = serial.Serial(selected_port, baudrate=selected_baud)
+                self.term_is_connected = True
+                logger.debug("success")
+                self.create_term_com_listener()
         except SerialException as e:
             logger.error("Could not connect to comport. " + str(e))
 
@@ -181,14 +326,27 @@ class gui:
 
                     self.ser.write(pkt_out)
                     self.bytes_sent += len(nxt_pkt)
+                    # time.sleep(0.1)
             logger.debug("Finished loading file")
         except Exception as e:
             logger.error("Got error in file load! " + str(e))
+
+    def get_pressed_keys(self):
+        keys_pressed = []
+        for key in range(imgui.Key.named_key_begin, imgui.Key.named_key_end):
+            if imgui.is_key_pressed(imgui.Key(key), repeat=True):
+                keys_pressed.append(key)
+        return keys_pressed
 
     def create_com_listener(self):
         self.listener_thread = Thread(target=self.com_listener)
         self.quit_listener_now = False
         self.listener_thread.start()
+
+    def create_term_com_listener(self):
+        self.term_listener_thread = Thread(target=self.term_com_listener)
+        self.term_quit_listener_now = False
+        self.term_listener_thread.start()
 
     def com_listener(self):
         logger.debug("listener thread started")
@@ -219,7 +377,10 @@ class gui:
                         )
                         if cmd == 0x93:
                             try:
-                                newtemp = float(struct.unpack("<H", params)[0]) / 4.0
+                                int_lrc, int_ulc = struct.unpack("<HH", params)
+                                temp_lrc = float(int_lrc) / 4.0
+                                temp_ulc = float(int_ulc) / 4.0
+                                # newtemp = float(struct.unpack("<H", params)[0]) / 4.0
                             except Exception as e:
                                 logger.warning(
                                     "Could not unpack temperature from packet: "
@@ -227,15 +388,44 @@ class gui:
                                 )
                                 newtemp = 0
                             self.temp_plot_data = np.hstack(
-                                (self.temp_plot_data[1:], np.array([newtemp]))
+                                (self.temp_plot_data[:,1:], np.array([temp_lrc, temp_ulc])[:,np.newaxis])
                             )
             except SerialException as e:
                 logger.error("Comport read error! " + str(e))
                 break
         logger.debug("listener thread finished")
 
+    def term_com_listener(self):
+        logger.debug("terminal listener thread started")
+        # incremental decoder so multi-byte characters split across reads don't raise
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+        while not self.term_quit_listener_now:
+            try:
+                if self.term_ser.in_waiting > 0:
+                    newbytes = self.term_ser.read(self.term_ser.in_waiting)
+                    logger.debug(f"terminal got {len(newbytes)} bytes: {newbytes}")
+                    self.term_rx_queue.put(decoder.decode(newbytes))
+            except SerialException as e:
+                logger.error("Terminal comport read error! " + str(e))
+                break
+
+        logger.debug("terminal listener thread finished")
+
+    '''
+    def term_send_callback(self, data: imgui.InputTextCallbackData) -> int:
+        logger.info("callback")
+        self.term_input_buf = ""
+        # always returns 1, so text is filtered and does not show
+        return 1
+    '''
+
     def gui(self):
 
+        imgui.push_style_var(imgui.StyleVar_.child_rounding, 5.0)
+        imgui.begin_child("ChildLeft_CPU_Control", imgui.ImVec2(imgui.get_content_region_avail().x * 0.5,
+            imgui.get_content_region_avail().y), imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.borders)
+        # imgui.pop_style_var()
+        imgui.push_item_width(-imgui.FLT_MIN)
         combo_clicked, new_sel = imgui.combo(
             "##comports", self.combo_comport_selected, self.combo_comport_list, -1
         )
@@ -246,12 +436,12 @@ class gui:
         )
         if combo_clicked:
             self.combo_baud_selected = new_sel
-
-        connect_text = "  Connect  " if not self.is_connected else "  Disconnect  "
-        if imgui.button(connect_text):
+        imgui.pop_item_width()
+        connect_text = "Connect" if not self.is_connected else "Disconnect"
+        if imgui.button(connect_text, imgui.ImVec2(imgui.get_content_region_avail().x * 0.5, 0)):
             self.connect()
         imgui.same_line()
-        if imgui.button("  Refresh Ports  "):
+        if imgui.button("Refresh Ports", imgui.ImVec2(imgui.get_content_region_avail().x, 0)):
             self.list_ports()
 
         imgui.begin_child(
@@ -307,8 +497,7 @@ class gui:
                     self.load_address_active = False
                     logger.debug(f"new load address! {self.load_address}")
 
-            if imgui.button("Load to Memory"):
-                if self.loader_thread is None:
+            if imgui.button("Load to Memory") and self.loader_thread is None:
                     self.create_loader_thread()
 
             if self.loader_thread is not None:
@@ -357,17 +546,247 @@ class gui:
             if implot.begin_plot("Temperature"):
                 implot.setup_axes("", "Temp (degC)", implot.AxisFlags_.no_tick_labels)
                 implot.setup_axes_limits(0, 1, 0, 100)
-                implot.plot_line("die temp", self.temp_plot_xs, self.temp_plot_data)
+                implot.plot_line("die temp (LR)", self.temp_plot_xs, self.temp_plot_data[0,:])
+                implot.plot_line("die temp (UL)", self.temp_plot_xs, self.temp_plot_data[1,:])
                 implot.end_plot()
             imgui.end_child()
+        imgui.end_child()
 
+        imgui.same_line()
+
+        # imgui.push_style_var(imgui.StyleVar_.child_rounding, 5.0)
+        imgui.begin_child("ChildRight_SerialTerminal", imgui.ImVec2(imgui.get_content_region_avail().x,
+            imgui.get_content_region_avail().y), imgui.ChildFlags_.auto_resize_y | imgui.ChildFlags_.borders)
+
+        imgui.push_item_width(-imgui.FLT_MIN)
+        combo_clicked, new_sel = imgui.combo(
+            "##term_comports", self.term_combo_comport_selected, self.combo_comport_list, -1
+        )
+        if combo_clicked:
+            self.term_combo_comport_selected = new_sel
+        combo_clicked, new_sel = imgui.combo(
+            "##term_baudrate", self.term_combo_baud_selected, self.baud_list, -1
+        )
+        if combo_clicked:
+            self.term_combo_baud_selected = new_sel
+
+        imgui.pop_item_width()
+        connect_text = "Connect" if not self.term_is_connected else "Disconnect"
+        if imgui.button(connect_text+"##term", imgui.ImVec2(imgui.get_content_region_avail().x * 0.5, 0)):
+            # logger.info("trying to connect terminal")
+            self.term_connect()
+        imgui.same_line()
+        if imgui.button("Refresh Ports##term", imgui.ImVec2(imgui.get_content_region_avail().x, 0)):
+            self.list_ports()
+
+        imgui.separator_text("Terminal")
+
+        if self.term_is_connected:
+
+            temp_focused = self.is_terminal_focused
+
+            if temp_focused:
+                imgui.push_style_color(imgui.Col_.border, imgui.ImVec4(.9, .25, .85, 1.0))
+                imgui.push_style_var(imgui.StyleVar_.window_border_size, 1.0)
+            # imgui.begin_child(
+            #     "Terminal", imgui.ImVec2(0, 600), imgui.ChildFlags_.borders
+            # )
+            self.is_terminal_focused = imgui.is_window_focused(imgui.FocusedFlags_.child_windows)
+            # imgui.push_text_wrap_pos(400)
+            # imgui.text_unformatted(self.term_console_buffer)
+
+            # Receive from queue, inform scroll if we have new data
+            if self.term_clear_console:
+                self.term_clear_console = False
+                self.term_emu.clear()
+                self.term_console_buffer = ""
+            more_queue = True
+            new_data_rcvd = False
+            while more_queue:
+               try:
+                   rxchars = self.term_rx_queue.get(block=False)
+                   new_data_rcvd = True
+                   self.term_emu.feed(rxchars)
+               except Empty:
+                   more_queue = False
+            if new_data_rcvd:
+                self.term_console_buffer = self.term_emu.text
+
+            # Grab typed characters before the multiline widget runs; it empties the queue even when read only
+            typed_chars = list(imgui.get_io().input_queue_characters)
+            keyspressed = self.get_pressed_keys()
+
+            # figure out the trailing button height
+            frame_height = imgui.get_frame_height_with_spacing()
+
+            imgui.input_text_multiline("##terminal_window", self.term_console_buffer,
+                imgui.ImVec2(-imgui.FLT_MIN, imgui.get_content_region_avail().y - frame_height),
+                imgui.InputTextFlags_.read_only | imgui.InputTextFlags_.callback_always | imgui.InputTextFlags_.allow_tab_input,
+                self.set_cursor_callback)
+            # only type into the terminal while the multiline box itself is active (not the input box below it)
+            if imgui.is_item_active():
+                output_bytes = self.convert_keys_to_serial(keyspressed, typed_chars)
+                if output_bytes:
+                    if self.term_ser.is_open:
+                        self.term_ser.write(output_bytes)
+                    logger.debug(f"terminal keys: {output_bytes!r}")
+            imgui.begin_child("##terminal_window")
+
+
+            scrollY = imgui.get_scroll_y()
+            scrollMaxY = imgui.get_scroll_max_y()
+
+            if new_data_rcvd:
+                if self.term_autoscroll_console:
+                # if True:
+                    # imgui.set_scroll_y(imgui.get_scroll_max_y())
+                    imgui.set_scroll_here_y(1.0)
+            else:
+                self.term_autoscroll_console = imgui.get_scroll_y() >= imgui.get_scroll_max_y()
+
+
+            self.last_term_length = len(self.term_console_buffer)
+
+            # imgui.text("Keys pressed:")
+            # for k in keyspressed:
+            #     imgui.same_line()
+            #     imgui.text(f"{imgui.get_key_name(k)} ({k})")
+
+            # if self.term_autoscroll_console:
+                # imgui.set_scroll_here_y(1.0)
+            # imgui.pop_text_wrap_pos()
+            imgui.end_child()
+            if temp_focused:
+                imgui.pop_style_color()
+                imgui.pop_style_var()
+
+            # clicked, newval = imgui.checkbox(
+                # "Autoscroll Console##term", self.term_autoscroll_console
+            # )
+            # if clicked:
+                # self.term_autoscroll_console = newval
+            # if self.term_autoscroll_console:
+            #     imgui.text("Autoscroll here:")
+            # else:
+            #     imgui.text("Type here:")
+            # imgui.same_line()
+            # imgui.set_next_item_width(-imgui.FLT_MIN)
+            # textflags = imgui.InputTextFlags_.enter_returns_true
+            # changed, textval = imgui.input_text("##terminput","", textflags)
+            # if changed:
+            #     imgui.set_keyboard_focus_here(-1)
+            #     if self.term_ser.is_open:
+            #         self.term_ser.write(textval.encode() + b'\x0D')
+            #         logger.debug('terminal sent: '+textval)
+            #     else:
+            #         logger.debug('pressed enter: '+textval)
+
+            if imgui.button("  Clear Console  "):
+                self.term_clear_console = True
+    #
+    #         imgui.same_line()
+    #         imgui.text(f"ScrollY: {scrollY}")
+    #         imgui.same_line()
+    #         imgui.text(f"ScrollMaxY: {scrollMaxY}")
+        imgui.end_child()
+        imgui.pop_style_var()
+
+    # VT100/xterm sequences for non-printing keys: (CSI final char) or (CSI number ~)
+    TERM_CSI_KEYS = {
+        imgui.Key.up_arrow: "A", imgui.Key.down_arrow: "B",
+        imgui.Key.right_arrow: "C", imgui.Key.left_arrow: "D",
+        imgui.Key.home: "H", imgui.Key.end: "F",
+    }
+    TERM_TILDE_KEYS = {
+        imgui.Key.insert: 2, imgui.Key.delete: 3,
+        imgui.Key.page_up: 5, imgui.Key.page_down: 6,
+        imgui.Key.f5: 15, imgui.Key.f6: 17, imgui.Key.f7: 18, imgui.Key.f8: 19,
+        imgui.Key.f9: 20, imgui.Key.f10: 21, imgui.Key.f11: 23, imgui.Key.f12: 24,
+    }
+    TERM_SS3_KEYS = {imgui.Key.f1: "P", imgui.Key.f2: "Q", imgui.Key.f3: "R", imgui.Key.f4: "S"}
+    # Ctrl + punctuation control codes (Ctrl+letter is handled arithmetically)
+    TERM_CTRL_KEYS = {
+        imgui.Key.space: 0x00, imgui.Key._2: 0x00,
+        imgui.Key.left_bracket: 0x1B, imgui.Key.backslash: 0x1C, imgui.Key.right_bracket: 0x1D,
+        imgui.Key._6: 0x1E, imgui.Key.minus: 0x1F,
+    }
+    # TERM_BACKSPACE = b"\x7f"  # change to b"\x08" if the target expects ^H
+    TERM_BACKSPACE = b"\x08"
+
+    def convert_keys_to_serial(self, keys_pressed, typed_chars) -> bytes:
+        """Convert this frame's pressed keys and typed characters into bytes for the serial terminal.
+
+        Printable text comes from typed_chars (already shifted / keyboard-layout aware).
+        Control keys, Ctrl/Alt combos, arrows, function keys etc. come from keys_pressed.
+        """
+        io = imgui.get_io()
+        ctrl, shift, alt = io.key_ctrl, io.key_shift, io.key_alt
+        altgr = ctrl and alt  # AltGr shows up as Ctrl+Alt on Windows; its characters arrive in typed_chars
+        # xterm modifier parameter: 1 + shift + 2*alt + 4*ctrl
+        mod_param = 1 + (1 if shift else 0) + (2 if alt else 0) + (4 if ctrl else 0)
+
+        out = bytearray()
+
+        # Printable characters (the backend does not queue chars for Ctrl+key or Alt+key)
+        for c in typed_chars:
+            if c >= 0x20 and c != 0x7F:
+                out += chr(c).encode("utf-8")
+
+        for k in keys_pressed:
+            key = imgui.Key(k)
+
+            if key in (imgui.Key.enter, imgui.Key.keypad_enter):
+                out += b"\r"
+            elif key == imgui.Key.backspace:
+                out += self.TERM_BACKSPACE
+            elif key == imgui.Key.tab:
+                out += b"\x1b[Z" if shift else b"\t"
+            elif key == imgui.Key.escape:
+                out += b"\x1b"
+            elif key in self.TERM_CSI_KEYS:
+                final = self.TERM_CSI_KEYS[key]
+                out += (f"\x1b[1;{mod_param}{final}" if mod_param > 1 else f"\x1b[{final}").encode()
+            elif key in self.TERM_TILDE_KEYS:
+                num = self.TERM_TILDE_KEYS[key]
+                out += (f"\x1b[{num};{mod_param}~" if mod_param > 1 else f"\x1b[{num}~").encode()
+            elif key in self.TERM_SS3_KEYS:
+                final = self.TERM_SS3_KEYS[key]
+                out += (f"\x1b[1;{mod_param}{final}" if mod_param > 1 else f"\x1bO{final}").encode()
+            elif imgui.Key.a <= key <= imgui.Key.z and not altgr:
+                idx = int(key) - int(imgui.Key.a)
+                if ctrl:
+                    # Ctrl+A..Z -> 0x01..0x1A
+                    out += b"\x1b" if alt else b""
+                    out.append(idx + 1)
+                elif alt:
+                    # Alt+letter -> ESC prefix (xterm "meta sends escape")
+                    out += b"\x1b" + chr((ord("A") if shift else ord("a")) + idx).encode()
+            elif ctrl and not altgr and key in self.TERM_CTRL_KEYS:
+                out.append(self.TERM_CTRL_KEYS[key])
+
+        return bytes(out)
+
+    def set_cursor_callback(self, callback_data: imgui.InputTextCallbackData) -> int:
+        # put the caret where the remote device's cursor is
+        target_cursor_pos = self.term_emu.cursor_byte_pos
+        if target_cursor_pos >= 0:
+            callback_data.cursor_pos = target_cursor_pos
+
+            callback_data.selection_start = target_cursor_pos
+            callback_data.selection_end = target_cursor_pos
+
+        return 0
 
 if __name__ == "__main__":
     logger.remove(0)
     logger.add(sys.stderr, level="INFO")
     mygui = gui()
+    params = hello_imgui.RunnerParams()
+    params.callbacks.load_additional_fonts = load_fonts
+    params.callbacks.show_gui = mygui.gui
+    # immapp.run(params)
     immapp.run(
-        mygui.gui, window_title="Loader GUI", window_size=(600, 800), with_implot=True
+        mygui.gui, window_title="Loader GUI", window_size=(1000, 1000), with_implot=True
     )
 
     if mygui.listener_thread is not None and mygui.listener_thread.is_alive():
@@ -375,3 +794,9 @@ if __name__ == "__main__":
         mygui.listener_thread.join()
     if mygui.ser.is_open:
         mygui.ser.close()
+
+    if mygui.term_listener_thread is not None and mygui.term_listener_thread.is_alive():
+        mygui.term_quit_listener_now = True
+        mygui.term_listener_thread.join()
+    if mygui.term_ser.is_open:
+        mygui.term_ser.close()

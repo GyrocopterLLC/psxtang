@@ -1,13 +1,32 @@
 import numpy as np
 import struct
+import random
 from collections import deque
 from random import randint
 
 class ddr_model:
     MAX_QUEUE=8
-    def __init__(self, memsize = "16M", bit_width = 64,ddr_delay=20):
+    def __init__(self, memsize = "16M", bit_width = 64,ddr_delay=20,
+                 first_extra_ns=0, jitter_ns=0, stall_prob=0.0, stall_ns=0,
+                 refresh_interval_ns=0, refresh_ns=0, seed=None):
+        """Latency model, all times in ns. Defaults give the original fixed ddr_delay behaviour.
+        first_extra_ns:      added when a command arrives with the queue empty (controller idle)
+        jitter_ns:           uniform random 0..jitter_ns added to every command
+        stall_prob/stall_ns: with probability stall_prob, add uniform 0..stall_ns (arbitration losses)
+        refresh_interval_ns/refresh_ns: every refresh_interval_ns, nothing completes or is accepted
+                             for refresh_ns
+        Completions stay in command order, as from a real controller."""
 
         self.ddr_delay = ddr_delay
+        self.first_extra_ns = first_extra_ns
+        self.jitter_ns = jitter_ns
+        self.stall_prob = stall_prob
+        self.stall_ns = stall_ns
+        self.refresh_interval_ns = refresh_interval_ns
+        self.refresh_ns = refresh_ns
+        self.seed = seed if seed is not None else random.randrange(2**32)
+        self.rng = random.Random(self.seed)
+        self.last_due = 0
         suffix = None
         for unitsuffix in ('k','M','G'):
             sufloc = memsize.find(unitsuffix)
@@ -22,6 +41,8 @@ class ddr_model:
                 msz = msz * (2**20)
             if suffix == "G":
                 msz = msz * (2**30)
+        else:
+            msz = int(memsize)
 
         self.mem = np.zeros((msz,), dtype=np.uint8)
         if bit_width == 64:
@@ -104,21 +125,37 @@ class ddr_model:
     def isfull(self):
         return len(self.cmdqueue) >= self.MAX_QUEUE
 
+    def in_refresh(self, sim_time_ns):
+        return self.refresh_interval_ns > 0 and (sim_time_ns % self.refresh_interval_ns) < self.refresh_ns
+
+    def _due_time(self, sim_time_ns):
+        due = sim_time_ns + self.ddr_delay
+        if len(self.cmdqueue) == 0:
+            due += self.first_extra_ns
+        if self.jitter_ns > 0:
+            due += self.rng.uniform(0, self.jitter_ns)
+        if self.stall_prob > 0 and self.rng.random() < self.stall_prob:
+            due += self.rng.uniform(0, self.stall_ns)
+        # in order completion: never finish before the command ahead of us
+        due = max(due, self.last_due)
+        self.last_due = due
+        return due
+
     def proccmd(self, sim_time_ns, wren, rden, addr, value, byte_en):
         if wren and rden:
             return False
         if len(self.cmdqueue) < self.MAX_QUEUE:
             if wren:
-                self.cmdqueue.append((sim_time_ns,addr,value,byte_en))
+                self.cmdqueue.append((self._due_time(sim_time_ns),addr,value,byte_en))
                 return True
             elif rden:
-                self.cmdqueue.append((sim_time_ns,addr,None,None))
+                self.cmdqueue.append((self._due_time(sim_time_ns),addr,None,None))
                 return True
         return False
 
     def proctick(self, sim_time_ns):
-        if len(self.cmdqueue) >= 1:
-            if (self.cmdqueue[0][0] + self.ddr_delay) < sim_time_ns:
+        if len(self.cmdqueue) >= 1 and not self.in_refresh(sim_time_ns):
+            if self.cmdqueue[0][0] < sim_time_ns:
                 # cmd queue consumed!
                 _, addr, value, byte_en = self.cmdqueue.popleft()
                 if value is None:
@@ -127,8 +164,21 @@ class ddr_model:
                     self.mem_write(addr,value,byte_en)
         return None
 
+    def dump_ram(self, filename):
+        with open(filename, 'w') as fil:
+            i = 0
+            while i < len(self.mem):
+                fil.write(f"{i:08X}: ")
+                for j in range(15):
+                    fil.write(f"{self.mem[i+j].item():02X}.")
+                fil.write(f"{self.mem[i+15].item():02X}")
+                fil.write('\n')
+                i = i + 16
 
-                
-
-
-
+    def dump_ram_binary(self, filename, start_address = None, length = None):
+        if start_address is None:
+            start_address = 0
+        if length is None:
+            length = self.mem.shape[0]
+        with open(filename, 'wb') as fil:
+            fil.write(self.mem[start_address:start_address+length].tobytes())

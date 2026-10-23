@@ -2,7 +2,7 @@
 <GAO_CONFIG>
     <Version>3.0</Version>
     <Mode>Standard</Mode>
-    <AoCore index="0" sample_clock="psx_clk1x" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="16" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+    <AoCore index="0" sample_clock="psx_clk1x" trig_type="0" storage_depth="2048" window_num="1" capture_amount="2048" implementation="0" trigger_pos="16" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
         <SignalList>
             <Bus capture_enable="true" name="upsx/icpu/PC[31:0]">
                 <Signal>upsx/icpu/PC[31]</Signal>
@@ -38,17 +38,7 @@
                 <Signal>upsx/icpu/PC[1]</Signal>
                 <Signal>upsx/icpu/PC[0]</Signal>
             </Bus>
-            <Signal capture_enable="true">upsx/reset_in</Signal>
-            <Signal capture_enable="true">upsx/reset_intern</Signal>
-            <Signal capture_enable="true">upsx/SS_reset</Signal>
-            <Signal capture_enable="true">upsx/isPaused</Signal>
-            <Signal capture_enable="true">upsx/pause</Signal>
-            <Signal capture_enable="true">upsx/pausing</Signal>
-            <Signal capture_enable="true">upsx/cpuPaused</Signal>
-            <Signal capture_enable="true">upsx/pausingSS</Signal>
-            <Signal capture_enable="true">upsx/Pause_Idle</Signal>
-            <Signal capture_enable="true">upsx/SS_idle</Signal>
-            <Signal capture_enable="true">upsx/ce</Signal>
+            <Signal capture_enable="true">upsx/reset</Signal>
             <Bus capture_enable="true" name="upsx/icpu/mem_addressInstr[31:0]">
                 <Signal>upsx/icpu/mem_addressInstr[31]</Signal>
                 <Signal>upsx/icpu/mem_addressInstr[30]</Signal>
@@ -83,157 +73,46 @@
                 <Signal>upsx/icpu/mem_addressInstr[1]</Signal>
                 <Signal>upsx/icpu/mem_addressInstr[0]</Signal>
             </Bus>
-            <Bus capture_enable="true" name="upsx/icpu/mem_dataRead[31:0]">
-                <Signal>upsx/icpu/mem_dataRead[31]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[30]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[29]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[28]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[27]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[26]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[25]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[24]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[23]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[22]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[21]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[20]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[19]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[18]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[17]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[16]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[15]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[14]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[13]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[12]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[11]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[10]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[9]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[8]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[7]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[6]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[5]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[4]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[3]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[2]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[1]</Signal>
-                <Signal>upsx/icpu/mem_dataRead[0]</Signal>
+            <Bus capture_enable="true" name="upsx/icpu/mem_addressData[31:0]">
+                <Signal>upsx/icpu/mem_addressData[31]</Signal>
+                <Signal>upsx/icpu/mem_addressData[30]</Signal>
+                <Signal>upsx/icpu/mem_addressData[29]</Signal>
+                <Signal>upsx/icpu/mem_addressData[28]</Signal>
+                <Signal>upsx/icpu/mem_addressData[27]</Signal>
+                <Signal>upsx/icpu/mem_addressData[26]</Signal>
+                <Signal>upsx/icpu/mem_addressData[25]</Signal>
+                <Signal>upsx/icpu/mem_addressData[24]</Signal>
+                <Signal>upsx/icpu/mem_addressData[23]</Signal>
+                <Signal>upsx/icpu/mem_addressData[22]</Signal>
+                <Signal>upsx/icpu/mem_addressData[21]</Signal>
+                <Signal>upsx/icpu/mem_addressData[20]</Signal>
+                <Signal>upsx/icpu/mem_addressData[19]</Signal>
+                <Signal>upsx/icpu/mem_addressData[18]</Signal>
+                <Signal>upsx/icpu/mem_addressData[17]</Signal>
+                <Signal>upsx/icpu/mem_addressData[16]</Signal>
+                <Signal>upsx/icpu/mem_addressData[15]</Signal>
+                <Signal>upsx/icpu/mem_addressData[14]</Signal>
+                <Signal>upsx/icpu/mem_addressData[13]</Signal>
+                <Signal>upsx/icpu/mem_addressData[12]</Signal>
+                <Signal>upsx/icpu/mem_addressData[11]</Signal>
+                <Signal>upsx/icpu/mem_addressData[10]</Signal>
+                <Signal>upsx/icpu/mem_addressData[9]</Signal>
+                <Signal>upsx/icpu/mem_addressData[8]</Signal>
+                <Signal>upsx/icpu/mem_addressData[7]</Signal>
+                <Signal>upsx/icpu/mem_addressData[6]</Signal>
+                <Signal>upsx/icpu/mem_addressData[5]</Signal>
+                <Signal>upsx/icpu/mem_addressData[4]</Signal>
+                <Signal>upsx/icpu/mem_addressData[3]</Signal>
+                <Signal>upsx/icpu/mem_addressData[2]</Signal>
+                <Signal>upsx/icpu/mem_addressData[1]</Signal>
+                <Signal>upsx/icpu/mem_addressData[0]</Signal>
             </Bus>
             <Signal capture_enable="true">upsx/icpu/mem_done</Signal>
-            <Bus capture_enable="true" name="upsx/mem_reqsize[1:0]">
-                <Signal>upsx/mem_reqsize[1]</Signal>
-                <Signal>upsx/mem_reqsize[0]</Signal>
-            </Bus>
             <Signal capture_enable="true">upsx/icpu/mem_isCache</Signal>
             <Signal capture_enable="true">upsx/icpu/mem_isData</Signal>
             <Signal capture_enable="true">upsx/icpu/mem_request</Signal>
             <Signal capture_enable="true">upsx/icpu/mem_rnw</Signal>
-            <Bus capture_enable="true" name="sdram_addr[24:0]">
-                <Signal>sdram_addr[24]</Signal>
-                <Signal>sdram_addr[23]</Signal>
-                <Signal>sdram_addr[22]</Signal>
-                <Signal>sdram_addr[21]</Signal>
-                <Signal>sdram_addr[20]</Signal>
-                <Signal>sdram_addr[19]</Signal>
-                <Signal>sdram_addr[18]</Signal>
-                <Signal>sdram_addr[17]</Signal>
-                <Signal>sdram_addr[16]</Signal>
-                <Signal>sdram_addr[15]</Signal>
-                <Signal>sdram_addr[14]</Signal>
-                <Signal>sdram_addr[13]</Signal>
-                <Signal>sdram_addr[12]</Signal>
-                <Signal>sdram_addr[11]</Signal>
-                <Signal>sdram_addr[10]</Signal>
-                <Signal>sdram_addr[9]</Signal>
-                <Signal>sdram_addr[8]</Signal>
-                <Signal>sdram_addr[7]</Signal>
-                <Signal>sdram_addr[6]</Signal>
-                <Signal>sdram_addr[5]</Signal>
-                <Signal>sdram_addr[4]</Signal>
-                <Signal>sdram_addr[3]</Signal>
-                <Signal>sdram_addr[2]</Signal>
-                <Signal>sdram_addr[1]</Signal>
-                <Signal>sdram_addr[0]</Signal>
-            </Bus>
-            <Bus capture_enable="true" name="sdram_cntDMA[1:0]">
-                <Signal>sdram_cntDMA[1]</Signal>
-                <Signal>sdram_cntDMA[0]</Signal>
-            </Bus>
-            <Bus capture_enable="true" name="sdr_sdram_dout32[31:0]">
-                <Signal>sdr_sdram_dout32[31]</Signal>
-                <Signal>sdr_sdram_dout32[30]</Signal>
-                <Signal>sdr_sdram_dout32[29]</Signal>
-                <Signal>sdr_sdram_dout32[28]</Signal>
-                <Signal>sdr_sdram_dout32[27]</Signal>
-                <Signal>sdr_sdram_dout32[26]</Signal>
-                <Signal>sdr_sdram_dout32[25]</Signal>
-                <Signal>sdr_sdram_dout32[24]</Signal>
-                <Signal>sdr_sdram_dout32[23]</Signal>
-                <Signal>sdr_sdram_dout32[22]</Signal>
-                <Signal>sdr_sdram_dout32[21]</Signal>
-                <Signal>sdr_sdram_dout32[20]</Signal>
-                <Signal>sdr_sdram_dout32[19]</Signal>
-                <Signal>sdr_sdram_dout32[18]</Signal>
-                <Signal>sdr_sdram_dout32[17]</Signal>
-                <Signal>sdr_sdram_dout32[16]</Signal>
-                <Signal>sdr_sdram_dout32[15]</Signal>
-                <Signal>sdr_sdram_dout32[14]</Signal>
-                <Signal>sdr_sdram_dout32[13]</Signal>
-                <Signal>sdr_sdram_dout32[12]</Signal>
-                <Signal>sdr_sdram_dout32[11]</Signal>
-                <Signal>sdr_sdram_dout32[10]</Signal>
-                <Signal>sdr_sdram_dout32[9]</Signal>
-                <Signal>sdr_sdram_dout32[8]</Signal>
-                <Signal>sdr_sdram_dout32[7]</Signal>
-                <Signal>sdr_sdram_dout32[6]</Signal>
-                <Signal>sdr_sdram_dout32[5]</Signal>
-                <Signal>sdr_sdram_dout32[4]</Signal>
-                <Signal>sdr_sdram_dout32[3]</Signal>
-                <Signal>sdr_sdram_dout32[2]</Signal>
-                <Signal>sdr_sdram_dout32[1]</Signal>
-                <Signal>sdr_sdram_dout32[0]</Signal>
-            </Bus>
-            <Signal capture_enable="true">sdram_rnw</Signal>
-            <Signal capture_enable="true">sdram_dma</Signal>
-            <Signal capture_enable="true">sdram_cache</Signal>
-            <Signal capture_enable="true">sdram_req</Signal>
-            <Signal capture_enable="true">sdram_ack</Signal>
-            <Signal capture_enable="true">sdram_readack</Signal>
-            <Signal capture_enable="true">sdram_writeack</Signal>
-            <Signal capture_enable="true">upsx/savestate_pause</Signal>
             <Signal capture_enable="true">upsx/irqRequest</Signal>
-            <Bus capture_enable="true" name="upsx/icpu/cop0_SR[31:0]">
-                <Signal>upsx/icpu/cop0_SR[31]</Signal>
-                <Signal>upsx/icpu/cop0_SR[30]</Signal>
-                <Signal>upsx/icpu/cop0_SR[29]</Signal>
-                <Signal>upsx/icpu/cop0_SR[28]</Signal>
-                <Signal>upsx/icpu/cop0_SR[27]</Signal>
-                <Signal>upsx/icpu/cop0_SR[26]</Signal>
-                <Signal>upsx/icpu/cop0_SR[25]</Signal>
-                <Signal>upsx/icpu/cop0_SR[24]</Signal>
-                <Signal>upsx/icpu/cop0_SR[23]</Signal>
-                <Signal>upsx/icpu/cop0_SR[22]</Signal>
-                <Signal>upsx/icpu/cop0_SR[21]</Signal>
-                <Signal>upsx/icpu/cop0_SR[20]</Signal>
-                <Signal>upsx/icpu/cop0_SR[19]</Signal>
-                <Signal>upsx/icpu/cop0_SR[18]</Signal>
-                <Signal>upsx/icpu/cop0_SR[17]</Signal>
-                <Signal>upsx/icpu/cop0_SR[16]</Signal>
-                <Signal>upsx/icpu/cop0_SR[15]</Signal>
-                <Signal>upsx/icpu/cop0_SR[14]</Signal>
-                <Signal>upsx/icpu/cop0_SR[13]</Signal>
-                <Signal>upsx/icpu/cop0_SR[12]</Signal>
-                <Signal>upsx/icpu/cop0_SR[11]</Signal>
-                <Signal>upsx/icpu/cop0_SR[10]</Signal>
-                <Signal>upsx/icpu/cop0_SR[9]</Signal>
-                <Signal>upsx/icpu/cop0_SR[8]</Signal>
-                <Signal>upsx/icpu/cop0_SR[7]</Signal>
-                <Signal>upsx/icpu/cop0_SR[6]</Signal>
-                <Signal>upsx/icpu/cop0_SR[5]</Signal>
-                <Signal>upsx/icpu/cop0_SR[4]</Signal>
-                <Signal>upsx/icpu/cop0_SR[3]</Signal>
-                <Signal>upsx/icpu/cop0_SR[2]</Signal>
-                <Signal>upsx/icpu/cop0_SR[1]</Signal>
-                <Signal>upsx/icpu/cop0_SR[0]</Signal>
-            </Bus>
             <Bus capture_enable="true" name="upsx/icpu/opcodeCacheMuxed[31:0]">
                 <Signal>upsx/icpu/opcodeCacheMuxed[31]</Signal>
                 <Signal>upsx/icpu/opcodeCacheMuxed[30]</Signal>
@@ -268,11 +147,57 @@
                 <Signal>upsx/icpu/opcodeCacheMuxed[1]</Signal>
                 <Signal>upsx/icpu/opcodeCacheMuxed[0]</Signal>
             </Bus>
+            <Bus capture_enable="true" name="upsx/icpu/exception[4:0]">
+                <Signal>upsx/icpu/exception[4]</Signal>
+                <Signal>upsx/icpu/exception[3]</Signal>
+                <Signal>upsx/icpu/exception[2]</Signal>
+                <Signal>upsx/icpu/exception[1]</Signal>
+                <Signal>upsx/icpu/exception[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="upsx/icpu/exceptionCode[3:0]">
+                <Signal>upsx/icpu/exceptionCode[3]</Signal>
+                <Signal>upsx/icpu/exceptionCode[2]</Signal>
+                <Signal>upsx/icpu/exceptionCode[1]</Signal>
+                <Signal>upsx/icpu/exceptionCode[0]</Signal>
+            </Bus>
         </SignalList>
         <Triggers>
             <Trigger index="0">
                 <SignalList>
-                    <Signal>cpu_controlled_reset</Signal>
+                    <Bus restorename="upsx/icpu/mem_addressInstr[31:0]">
+                        <Signal>upsx/icpu/mem_addressInstr[31]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[30]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[29]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[28]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[27]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[26]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[25]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[24]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[23]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[22]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[21]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[20]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[19]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[18]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[17]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[16]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[15]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[14]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[13]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[12]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[11]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[10]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[9]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[8]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[7]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[6]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[5]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[4]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[3]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[2]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[1]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[0]</Signal>
+                    </Bus>
                 </SignalList>
             </Trigger>
             <Trigger index="1"/>
@@ -292,7 +217,7 @@
             <Trigger index="15"/>
         </Triggers>
         <MatchUnits>
-            <MatchUnit index="0" enabled="1" match_type="1" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="F" value1="0" trigger="0"/>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="10111111110000000000000000000000" value1="00000000000000000000000000000000" trigger="0"/>
             <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
             <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
             <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
@@ -313,92 +238,218 @@
             <Expression>M0</Expression>
         </Expressions>
     </AoCore>
-    <AoCore index="1" sample_clock="APB_PCLK" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="16" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+    <AoCore index="1" sample_clock="u_sdram/clk" trig_type="0" storage_depth="2048" window_num="1" capture_amount="2048" implementation="0" trigger_pos="128" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
         <SignalList>
-            <Signal capture_enable="true">u_apb2sdram/APB_PSEL</Signal>
-            <Signal capture_enable="true">u_apb2sdram/APB_PENABLE</Signal>
-            <Bus capture_enable="true" name="u_apb2sdram/APB_PADDR[3:0]">
-                <Signal>u_apb2sdram/APB_PADDR[3]</Signal>
-                <Signal>u_apb2sdram/APB_PADDR[2]</Signal>
-                <Signal>u_apb2sdram/APB_PADDR[1]</Signal>
-                <Signal>u_apb2sdram/APB_PADDR[0]</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_ncs_out</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_nras_out</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_ncas_out</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_nwe_out</Signal>
+            <Bus capture_enable="true" name="u_sdram/sdram_ba_out[1:0]">
+                <Signal>u_sdram/sdram_ba_out[1]</Signal>
+                <Signal>u_sdram/sdram_ba_out[0]</Signal>
             </Bus>
-            <Bus capture_enable="true" name="u_apb2sdram/APB_PWDATA[31:0]">
-                <Signal>u_apb2sdram/APB_PWDATA[31]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[30]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[29]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[28]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[27]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[26]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[25]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[24]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[23]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[22]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[21]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[20]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[19]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[18]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[17]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[16]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[15]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[14]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[13]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[12]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[11]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[10]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[9]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[8]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[7]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[6]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[5]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[4]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[3]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[2]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[1]</Signal>
-                <Signal>u_apb2sdram/APB_PWDATA[0]</Signal>
+            <Bus capture_enable="true" name="u_sdram/sdram_a_out[12:0]">
+                <Signal>u_sdram/sdram_a_out[12]</Signal>
+                <Signal>u_sdram/sdram_a_out[11]</Signal>
+                <Signal>u_sdram/sdram_a_out[10]</Signal>
+                <Signal>u_sdram/sdram_a_out[9]</Signal>
+                <Signal>u_sdram/sdram_a_out[8]</Signal>
+                <Signal>u_sdram/sdram_a_out[7]</Signal>
+                <Signal>u_sdram/sdram_a_out[6]</Signal>
+                <Signal>u_sdram/sdram_a_out[5]</Signal>
+                <Signal>u_sdram/sdram_a_out[4]</Signal>
+                <Signal>u_sdram/sdram_a_out[3]</Signal>
+                <Signal>u_sdram/sdram_a_out[2]</Signal>
+                <Signal>u_sdram/sdram_a_out[1]</Signal>
+                <Signal>u_sdram/sdram_a_out[0]</Signal>
             </Bus>
-            <Bus capture_enable="true" name="u_apb2sdram/APB_PRDATA[31:0]">
-                <Signal>u_apb2sdram/APB_PRDATA[31]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[30]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[29]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[28]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[27]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[26]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[25]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[24]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[23]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[22]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[21]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[20]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[19]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[18]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[17]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[16]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[15]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[14]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[13]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[12]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[11]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[10]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[9]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[8]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[7]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[6]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[5]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[4]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[3]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[2]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[1]</Signal>
-                <Signal>u_apb2sdram/APB_PRDATA[0]</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_dqml_out</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_dqmh_out</Signal>
+            <Signal capture_enable="true">u_sdram/sdram_dq_out_en</Signal>
+            <Bus capture_enable="true" name="u_sdram/sdram_dq_out[15:0]">
+                <Signal>u_sdram/sdram_dq_out[15]</Signal>
+                <Signal>u_sdram/sdram_dq_out[14]</Signal>
+                <Signal>u_sdram/sdram_dq_out[13]</Signal>
+                <Signal>u_sdram/sdram_dq_out[12]</Signal>
+                <Signal>u_sdram/sdram_dq_out[11]</Signal>
+                <Signal>u_sdram/sdram_dq_out[10]</Signal>
+                <Signal>u_sdram/sdram_dq_out[9]</Signal>
+                <Signal>u_sdram/sdram_dq_out[8]</Signal>
+                <Signal>u_sdram/sdram_dq_out[7]</Signal>
+                <Signal>u_sdram/sdram_dq_out[6]</Signal>
+                <Signal>u_sdram/sdram_dq_out[5]</Signal>
+                <Signal>u_sdram/sdram_dq_out[4]</Signal>
+                <Signal>u_sdram/sdram_dq_out[3]</Signal>
+                <Signal>u_sdram/sdram_dq_out[2]</Signal>
+                <Signal>u_sdram/sdram_dq_out[1]</Signal>
+                <Signal>u_sdram/sdram_dq_out[0]</Signal>
             </Bus>
-            <Signal capture_enable="true">u_apb2sdram/APB_PWRITE</Signal>
-            <Signal capture_enable="true">u_apb2sdram/APB_PREADY</Signal>
+            <Bus capture_enable="true" name="u_sdram/sdram_dq_in[15:0]">
+                <Signal>u_sdram/sdram_dq_in[15]</Signal>
+                <Signal>u_sdram/sdram_dq_in[14]</Signal>
+                <Signal>u_sdram/sdram_dq_in[13]</Signal>
+                <Signal>u_sdram/sdram_dq_in[12]</Signal>
+                <Signal>u_sdram/sdram_dq_in[11]</Signal>
+                <Signal>u_sdram/sdram_dq_in[10]</Signal>
+                <Signal>u_sdram/sdram_dq_in[9]</Signal>
+                <Signal>u_sdram/sdram_dq_in[8]</Signal>
+                <Signal>u_sdram/sdram_dq_in[7]</Signal>
+                <Signal>u_sdram/sdram_dq_in[6]</Signal>
+                <Signal>u_sdram/sdram_dq_in[5]</Signal>
+                <Signal>u_sdram/sdram_dq_in[4]</Signal>
+                <Signal>u_sdram/sdram_dq_in[3]</Signal>
+                <Signal>u_sdram/sdram_dq_in[2]</Signal>
+                <Signal>u_sdram/sdram_dq_in[1]</Signal>
+                <Signal>u_sdram/sdram_dq_in[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/cache_wr[3:0]">
+                <Signal>u_sdram/cache_wr[3]</Signal>
+                <Signal>u_sdram/cache_wr[2]</Signal>
+                <Signal>u_sdram/cache_wr[1]</Signal>
+                <Signal>u_sdram/cache_wr[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/cache_data[31:0]">
+                <Signal>u_sdram/cache_data[31]</Signal>
+                <Signal>u_sdram/cache_data[30]</Signal>
+                <Signal>u_sdram/cache_data[29]</Signal>
+                <Signal>u_sdram/cache_data[28]</Signal>
+                <Signal>u_sdram/cache_data[27]</Signal>
+                <Signal>u_sdram/cache_data[26]</Signal>
+                <Signal>u_sdram/cache_data[25]</Signal>
+                <Signal>u_sdram/cache_data[24]</Signal>
+                <Signal>u_sdram/cache_data[23]</Signal>
+                <Signal>u_sdram/cache_data[22]</Signal>
+                <Signal>u_sdram/cache_data[21]</Signal>
+                <Signal>u_sdram/cache_data[20]</Signal>
+                <Signal>u_sdram/cache_data[19]</Signal>
+                <Signal>u_sdram/cache_data[18]</Signal>
+                <Signal>u_sdram/cache_data[17]</Signal>
+                <Signal>u_sdram/cache_data[16]</Signal>
+                <Signal>u_sdram/cache_data[15]</Signal>
+                <Signal>u_sdram/cache_data[14]</Signal>
+                <Signal>u_sdram/cache_data[13]</Signal>
+                <Signal>u_sdram/cache_data[12]</Signal>
+                <Signal>u_sdram/cache_data[11]</Signal>
+                <Signal>u_sdram/cache_data[10]</Signal>
+                <Signal>u_sdram/cache_data[9]</Signal>
+                <Signal>u_sdram/cache_data[8]</Signal>
+                <Signal>u_sdram/cache_data[7]</Signal>
+                <Signal>u_sdram/cache_data[6]</Signal>
+                <Signal>u_sdram/cache_data[5]</Signal>
+                <Signal>u_sdram/cache_data[4]</Signal>
+                <Signal>u_sdram/cache_data[3]</Signal>
+                <Signal>u_sdram/cache_data[2]</Signal>
+                <Signal>u_sdram/cache_data[1]</Signal>
+                <Signal>u_sdram/cache_data[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">u_sdram/ch1_req</Signal>
+            <Signal capture_enable="true">u_sdram/ch1_cache</Signal>
+            <Bus capture_enable="true" name="u_sdram/ch1_addr[26:0]">
+                <Signal>u_sdram/ch1_addr[26]</Signal>
+                <Signal>u_sdram/ch1_addr[25]</Signal>
+                <Signal>u_sdram/ch1_addr[24]</Signal>
+                <Signal>u_sdram/ch1_addr[23]</Signal>
+                <Signal>u_sdram/ch1_addr[22]</Signal>
+                <Signal>u_sdram/ch1_addr[21]</Signal>
+                <Signal>u_sdram/ch1_addr[20]</Signal>
+                <Signal>u_sdram/ch1_addr[19]</Signal>
+                <Signal>u_sdram/ch1_addr[18]</Signal>
+                <Signal>u_sdram/ch1_addr[17]</Signal>
+                <Signal>u_sdram/ch1_addr[16]</Signal>
+                <Signal>u_sdram/ch1_addr[15]</Signal>
+                <Signal>u_sdram/ch1_addr[14]</Signal>
+                <Signal>u_sdram/ch1_addr[13]</Signal>
+                <Signal>u_sdram/ch1_addr[12]</Signal>
+                <Signal>u_sdram/ch1_addr[11]</Signal>
+                <Signal>u_sdram/ch1_addr[10]</Signal>
+                <Signal>u_sdram/ch1_addr[9]</Signal>
+                <Signal>u_sdram/ch1_addr[8]</Signal>
+                <Signal>u_sdram/ch1_addr[7]</Signal>
+                <Signal>u_sdram/ch1_addr[6]</Signal>
+                <Signal>u_sdram/ch1_addr[5]</Signal>
+                <Signal>u_sdram/ch1_addr[4]</Signal>
+                <Signal>u_sdram/ch1_addr[3]</Signal>
+                <Signal>u_sdram/ch1_addr[2]</Signal>
+                <Signal>u_sdram/ch1_addr[1]</Signal>
+                <Signal>u_sdram/ch1_addr[0]</Signal>
+            </Bus>
         </SignalList>
         <Triggers>
             <Trigger index="0">
                 <SignalList>
-                    <Signal>u_apb2sdram/APB_PSEL</Signal>
-                    <Signal>u_apb2sdram/APB_PENABLE</Signal>
+                    <Signal>u_sdram/ch1_req</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1">
+                <SignalList>
+                    <Signal>u_sdram/ch1_cache</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="1" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="1" value1="0" trigger="1"/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M1</Expression>
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <AoCore index="2" sample_clock="ddr3_memory_clk_div4" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="32" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Signal capture_enable="true">ddr_cmd_en</Signal>
+            <Signal capture_enable="true">ddr_cmd</Signal>
+            <Signal capture_enable="true">ddr_cmd_ready</Signal>
+            <Signal capture_enable="true">ddr_data_ready</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_wr_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_rd_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_rd_data_valid_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_busy_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_wr_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_rd_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_rd_data_valid_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_busy_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_wr_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_rd_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_rd_data_valid_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_busy_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr_wr_en_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr_rd_en_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr_rd_data_valid_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr_busy_i</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>ddr_cmd_en</Signal>
                 </SignalList>
             </Trigger>
             <Trigger index="1"/>
@@ -418,7 +469,7 @@
             <Trigger index="15"/>
         </Triggers>
         <MatchUnits>
-            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="11" value1="00" trigger="0"/>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="1" value1="0" trigger="0"/>
             <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
             <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
             <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
@@ -439,5 +490,5 @@
             <Expression>M0</Expression>
         </Expressions>
     </AoCore>
-    <GAO_ID>1111111001100001</GAO_ID>
+    <GAO_ID>0110011100010001</GAO_ID>
 </GAO_CONFIG>

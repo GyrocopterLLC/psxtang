@@ -1,7 +1,7 @@
-// `define INCLUDE_GPU
-/*  random seed *
- * helo yhere this is a romdownrjchtb47rnfk3idnci3irn phrase *
- */
+
+
+//`define DISABLE_PSX
+
 module top(
 input           CLK, // V22 - 50MHz
 input           RESETN, // AA13 - S1 - active low
@@ -49,7 +49,7 @@ output [2:0]    tmds_d_p,
 output [2:0]    tmds_d_n,
 
 // GPIO from PSX for testing
-// inout       [7:0]   PSX_GPIO, // SDRAM_D2, D3, D4, D5, D6, D7, D15, D14 (U21, T21, R17, P16, T18, R18, W17, V17)
+//inout       [7:0]   PSX_GPIO, // SDRAM_D2, D3, D4, D5, D6, D7, D15, D14 (U21, T21, R17, P16, T18, R18, W17, V17)
 
 // SDRAM
 inout      [15:0]   SDRAM_DQ,    // 16 bit bidirectional data bus
@@ -61,16 +61,20 @@ output              SDRAM_nCS,   // a single chip select
 output              SDRAM_nWE,   // write enable
 output              SDRAM_nRAS,  // row address select
 output              SDRAM_nCAS,  // columns address select
-output              SDRAM_CLK    // clock for chip
+output              SDRAM_CLK,   // clock for chip
+
+output              TEST_DDR3_INIT_DONE
 
 );
+
+`default_nettype none
+
 // assign LOADER_TXD = 1'b1; // Idle (high) because we don't send anything
 
 localparam VIDEOID = 4;
 localparam VIDEO_REFRESH = 60.0;
 localparam CLKFRQ = 74250;
 localparam AUDIO_BIT_WIDTH = 16;
-//localparam AUDIO_OUT_RATE = 32000;
 localparam AUDIO_OUT_RATE = 44100;
 //localparam AUDIO_DELAY = CLKFRQ * 1000 / AUDIO_OUT_RATE / 2;
 
@@ -89,6 +93,7 @@ logic DDR3_STOP;       // DDR3 clock commanded to stop by DDR3 controller
 logic psx_clk1x;
 logic psx_clk2x;
 logic psx_clk3x;
+logic psx_clk3x_p;
 logic psx_pll_lock;
 
 logic               psx_clkvid /* synthesis syn_keep = 1 */; // PSX video clock (53.75)
@@ -209,9 +214,21 @@ logic               apb_psx_control_pready;
 
 // PSX video
 logic               psx_vsync, psx_hsync, psx_de, psx_ce;
+logic               psx_interlace;
 logic   [7:0]       psx_r, psx_g, psx_b;
 logic               psx_hblank, psx_vblank;
 assign psx_de = (~psx_hblank) & (~psx_vblank);
+
+// PSX audio
+logic [AUDIO_BIT_WIDTH-1:0] psx_audio_l;
+logic [AUDIO_BIT_WIDTH-1:0] psx_audio_r;
+logic                       psx_audio_clock;    // steady sample rate square wave (psx_clk1x domain)
+logic                       psx_audio_valid;    // new psx_audio_l/r pair (psx_clk1x domain)
+
+// HDMI audio (clkhdmi domain)
+logic [AUDIO_BIT_WIDTH-1:0] hdmi_audio_l = '0;
+logic [AUDIO_BIT_WIDTH-1:0] hdmi_audio_r = '0;
+logic                       hdmi_audio_clock;
 
 logic   [10:0]      psx_vid_width;
 logic   [9:0]       psx_vid_height;
@@ -222,11 +239,10 @@ logic   [7:0]       vout_r, vout_g, vout_b;
 logic   [10:0]      cx; // currently outputting x coordinate
 logic   [ 9:0]      cy; // currently outputting y coordinate
 
-logic               clk_audio; // enable signal (not actually a clock)
-logic   [ 1:0]      clk_audio_hclk; // pulse output on hdmi clock domain
-//logic [$clog2(AUDIO_DELAY)-1:0] audio_divider;
-logic [AUDIO_BIT_WIDTH-1:0] audio_sample;
-//logic               audio_ena;
+// logic               clk_audio; // 32kHz enable signal (not actually a clock)
+// logic [$clog2(AUDIO_DELAY)-1:0] audio_divider;
+// logic [AUDIO_BIT_WIDTH-1:0] audio_sample;
+// logic               audio_ena;
 
 // super easy APB address mapping
 // and control signal routing based on the active PSEL, with a default fallback
@@ -326,17 +342,17 @@ logic   [ 7:0]      PSXDDR_BE;
 logic               PSXDDR_WE;
 logic               PSXDDR_RD;
 
-// logic   [ 7:0]      psx_gpio_out;
-// logic   [ 7:0]      psx_gpio_in;
-// logic   [ 7:0]      psx_gpio_tris;
+//logic   [ 7:0]      psx_gpio_out;
+//logic   [ 7:0]      psx_gpio_in;
+//logic   [ 7:0]      psx_gpio_tris;
 
 // PLL_AE350 - clocks for the RISC-V hardware processor
-Gowin_PLL_AE350 u_Gowin_PLL_AE350
+Gowin_PLL_AE350_200M u_Gowin_PLL_AE350
 (
     .clkout0(DDR_CLK),          // 50MHz    - for test
-    .clkout1(CORE_CLK),         // 800MHz
-    .clkout2(AHB_CLK),          // 50MHz    - for test
-    .clkout3(APB_CLK),          // 50MHz    - for test
+    .clkout1(CORE_CLK),         // 200MHz
+    .clkout2(),                 // 50MHz    - for test
+    .clkout3(),                 // 50MHz    - for test
     .clkout4(RTC_CLK),          // 10MHz
     .clkin(CLK),
     .init_clk(CLK),
@@ -346,6 +362,11 @@ Gowin_PLL_AE350 u_Gowin_PLL_AE350
     .enclk3(1'b1),
     .enclk4(1'b1)
 );
+
+// For ease of routing, reduce clock inter-skew by wiring to same 50 MHz clock
+// May have led to instability due to AE350 core expecting AHB = APB (APB2AHB_CE = 1)
+assign AHB_CLK = DDR_CLK;
+assign APB_CLK = DDR_CLK;
 
 // PLL_DDR3 - specific for the DDR3 external memory
 Gowin_PLL_DDR3 u_Gowin_PLL_DDR3
@@ -367,9 +388,11 @@ Gowin_PLL_PSX u_Gowin_PLL_PSX
     .enclk0(1'b1), //input  enclk0
     .enclk1(1'b1), //input  enclk1
     .enclk2(1'b1), //input  enclk2
+    .enclk3(1'b1), //input  enclk3
     .clkout0(psx_clk1x), //output  clkout0 (33.8542)
     .clkout1(psx_clk2x), //output  clkout1 (67.7083)
     .clkout2(psx_clk3x), //output  clkout2 (101.5625)
+    .clkout3(psx_clk3x_p), //output  clkout3 (101.5625), phase 90deg
     .lock(psx_pll_lock), //output  lock
     .reset(1'b0) //input  reset
 );
@@ -605,6 +628,16 @@ ddr_arbiter u_arb
     .ddr2_rd_data_o(rv_mem_rdata),
     .ddr2_rd_data_valid_o(rv_mem_rd_valid),
 
+// lol no ddr for you
+//    .ddr3_busy_o(psx_mem_busy),
+//    .ddr3_wr_en_i(1'b0),
+//    .ddr3_rd_en_i(1'b0),
+//    .ddr3_addr_i(32'b0),
+//    .ddr3_wr_data_i(128'b0),
+//    .ddr3_wr_strb_i(16'b0),
+//    .ddr3_rd_data_o(psx_mem_rddata),
+//    .ddr3_rd_data_valid_o(psx_mem_rdvalid),
+
     .ddr3_busy_o(psx_mem_busy),
     .ddr3_wr_en_i(psx_mem_wren),
     .ddr3_rd_en_i(psx_mem_rden),
@@ -665,10 +698,11 @@ Gowin_ADC_LRC u_adc_lrc(
     .offset_value(adc_lrc_offset) //input [11:0] offset_value
 );
 
+//assign adc_value_out = 14'd0;
 
 uart_loader #(
     .ClkFrequency(50_000_000),
-    .Baud(38_400)
+    .Baud(115_200)
 )
 u_loader
 (
@@ -682,7 +716,8 @@ u_loader
     .mem_wr_en_o(ldr_mem_wren),
     .mem_addr_o(ldr_mem_addr),
     .mem_wr_data_o(ldr_mem_wdata),
-    .adc_result_i(adc_value_out)
+    .adc_lrc_result_i(adc_value_out),
+    .adc_ulc_result_i(adc_value_out)
 );
 
 sdio_top #(
@@ -819,6 +854,7 @@ sdram u_sdram
 (
     .init(~psx_pll_lock),
     .clk(psx_clk3x),
+//    .clk_p(psx_clk3x_p),
     .clk_base(psx_clk1x),
 
     .SDRAM_EN(1'b1),
@@ -875,6 +911,7 @@ sdram u_sdram
     .dmafifo_data(sdram_dmafifo_data),
     .dmafifo_empty(sdram_dmafifo_empty),
     .dmafifo_read(sdram_dmafifo_read)
+
 );
 
 apb2sdram u_apb2sdram
@@ -928,6 +965,78 @@ apb_psx_control u_apb_psx_control
     .ram8mb_o(ram8mb)
 );
 
+`ifdef DISABLE_PSX
+assign isPaused = '0;
+assign sdr_refresh = '0;
+assign sdr_sdram_din = '0;
+assign sdram_addr = '0;
+assign sdram_cntDMA = '0;
+assign sdram_be = '0;
+assign sdram_rnw = '0;
+assign sdram_req = '0;
+assign sdram_dma = '0;
+assign sdram_cache = '0;
+assign sdram_dmafifo_adr = '0;
+assign sdram_dmafifo_data = '0;
+assign sdram_dmafifo_empty = 1'b1; // !!!! this always gets me. Should be 1 to be idle.
+assign PSXDDR_BURSTCNT = '0;
+assign PSXDDR_ADDR = '0;
+assign PSXDDR_DIN = '0;
+assign PSXDDR_BE = '0;
+assign PSXDDR_WE = '0;
+assign PSXDDR_RD = '0;
+assign psx_hsync = '0;
+assign psx_vsync = '0;
+assign psx_hblank = '0;
+assign psx_vblank = '0;
+assign psx_vid_width = '0;
+assign psx_vid_height = '0;
+assign psx_ce = '0;
+assign psx_interlace = '0;
+assign psx_r = '0;
+assign psx_g = '0;
+assign psx_b = '0;
+`else
+
+typedef struct {
+   logic PadPortEnable;
+   logic PadPortDigital;
+   logic PadPortAnalog;
+   logic PadPortMouse;
+   logic PadPortGunCon;
+   logic PadPortNeGcon;
+   logic PadPortJustif;
+   logic PadPortDS;
+   logic PadPortStick;
+   logic PadPortPopn;
+
+   logic WheelMap;
+   logic ToggleDS;
+
+   logic KeyTriangle;
+   logic KeyCircle;
+   logic KeyCross;
+   logic KeySquare;
+   logic KeySelect;
+   logic KeyStart;
+   logic KeyRight;
+   logic KeyLeft;
+   logic KeyUp;
+   logic KeyDown;
+   logic KeyR1;
+   logic KeyR2;
+   logic KeyR3;
+   logic KeyL1;
+   logic KeyL2;
+   logic KeyL3;
+   logic [7:0] Analog1X;
+   logic [7:0] Analog1Y;
+   logic [7:0] Analog2X;
+   logic [7:0] Analog2Y;
+} joypad_t;
+
+joypad_t joyinput = '{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+
 psx_top upsx
 (
     .clk1x(psx_clk1x),
@@ -938,6 +1047,7 @@ psx_top upsx
     .isPaused(isPaused),
 
     .pause(paused),
+    .hps_busy(1'b0),
     .loadExe(loadExe),
     .exe_initial_pc(exe_initial_pc),
     .exe_initial_gp(exe_initial_gp),
@@ -946,6 +1056,47 @@ psx_top upsx
     .exe_stackpointer(exe_stackpointer),
     .fastboot(fastboot),
     .ram8mb(ram8mb),
+
+    .TURBO_MEM(1'b0),
+    .TURBO_COMP(1'b0),
+    .TURBO_CACHE(1'b0),
+    .TURBO_CACHE50(1'b0),
+    .REPRODUCIBLEGPUTIMING(1'b0),
+    .INSTANTSEEK(1'b0),
+    .FORCECDSPEED(1'b0),
+    .LIMITREADSPEED(1'b0),
+    .IGNORECDDMATIMING(1'b0),
+    .ditherOff(1'b0),
+    .interlaced480pHack(1'b0),
+    .showGunCrosshairs(1'b0),
+    .enableNeGconRumble(1'b0),
+    .fpscountOn(1'b0),
+    .cdslowOn(1'b0),
+    .testSeek(1'b0),
+    .pauseOnCDSlow(1'b0),
+    .errorOn(1'b0),
+    .LBAOn(1'b0),
+    .PATCHSERIAL(1'b0),
+    .noTexture(1'b0),
+    .textureFilter(2'b00),
+    .textureFilterStrength(2'b00),
+    .textureFilter2DOff(1'b0),
+    .dither24(1'b0),
+    .render24(1'b0),
+    .drawSlow(1'b0),
+    .syncVideoOut(1'b0),
+    .syncInterlace(1'b0),
+    .rotate180(1'b0),
+    .fixedVBlank(1'b0),
+    .vCrop(2'b00),
+    .hCrop(1'b0),
+    .SPUon(1'b1),
+    .SPUIRQTrigger(1'b0),
+    .SPUSDRAM(1'b0),
+    .REVERBOFF(1'b0),
+    .REPRODUCIBLESPUDMA(1'b0),
+    .WIDESCREEN(2'b00),
+    .oldGPU(1'b0),
 
     .biosregion(2'b00), // default to US
     .ram_refresh(sdr_refresh),
@@ -980,6 +1131,59 @@ psx_top upsx
     .ddr3_WE(PSXDDR_WE),
     .ddr3_RD(PSXDDR_RD),
 
+    .region(2'b00),
+    .region_out(),
+    .hasCD(1'b0),
+    .fastCD(1'b0),
+    .LIDopen(1'b0),
+    .trackinfo_data(32'h0),
+    .trackinfo_addr(9'h0),
+    .trackinfo_write(1'b0),
+    .resetFromCD(),
+    .cd_hps_req(),
+    .cd_hps_lba(),
+    .cd_hps_lba_sim(),
+    .cd_hps_ack(1'b0),
+    .cd_hps_write(1'b0),
+    .cd_hps_data(16'h0),
+
+    .spuram_dataWrite(),
+    .spuram_Adr(),
+    .spuram_be(),
+    .spuram_rnw(),
+    .spuram_ena(),
+    .spuram_dataRead(32'h0),
+    .spuram_done(1'b0),
+
+    .memcard_changed(),
+    .saving_memcard(),
+    .memcard1_load(1'b0),
+    .memcard2_load(1'b0),
+    .memcard_save(1'b0),
+    .memcard1_mounted(1'b0),
+    .memcard1_available(1'b0),
+    .memcard1_rd(),
+    .memcard1_wr(),
+    .memcard1_lba(),
+    .memcard1_ack(1'b0),
+    .memcard1_write(1'b0),
+    .memcard1_addr(9'h0),
+    .memcard1_dataIn(16'h0),
+    .memcard1_dataOut(),
+    .memcard2_mounted(1'b0),
+    .memcard2_available(1'b0),
+    .memcard2_rd(),
+    .memcard2_wr(),
+    .memcard2_lba(),
+    .memcard2_ack(1'b0),
+    .memcard2_write(1'b0),
+    .memcard2_addr(9'h0),
+    .memcard2_dataIn(16'h0),
+    .memcard2_dataOut(),
+
+    .videoout_on(1'b1),
+    .isPal(1'b0),
+    .pal60(1'b0),
     .hsync(psx_hsync),
     .vsync(psx_vsync),
     .hblank(psx_hblank),
@@ -989,7 +1193,7 @@ psx_top upsx
     .DisplayOffsetX(),
     .DisplayOffsetY(),
     .video_ce(psx_ce),
-    .video_interlace(),
+    .video_interlace(psx_interlace),
     .video_r(psx_r),
     .video_g(psx_g),
     .video_b(psx_b),
@@ -999,14 +1203,72 @@ psx_top upsx
     .video_hResMode(),
     .video_frameindex(),
 
-    .sound_out_left(audio_sample[0]),
-    .sound_out_right(audio_sample[1]),
-    .sound_tick(clk_audio)
+    .DSAltSwitchMode(1'b0),
+    .joypad1(joyinput),
+    .joypad2(joyinput),
+    .joypad3(joyinput),
+    .joypad4(joyinput),
+    .multitap(1'b0),
+    .multitapDigital(1'b0),
+    .multitapAnalog(1'b0),
+    .neGconRumble(1'b0),
+    .joypad1_rumble(),
+    .joypad2_rumble(),
+    .joypad3_rumble(),
+    .joypad4_rumble(),
+    .padMode(),
 
-    // .gpio_in(psx_gpio_in),
-    // .gpio_out(psx_gpio_out),
-    // .gpio_tris(psx_gpio_tris)
+    .MouseEvent(),
+    .MouseLeft(),
+    .MouseRight(),
+    .MouseX(9'h00),
+    .MouseY(9'h00),
+
+    .snacPort1(),
+    .snacPort2(),
+    .irq10Snac(),
+    .actionNextSnac(),
+    .receiveValidSnac(),
+    .ackSnac(),
+    .snacMC(),
+    .receiveBufferSnac(8'h00),
+    .transmitValueSnac(),
+    .selectedPort1Snac(),
+    .selectedPort2Snac(),
+    .clk9Snac(),
+    .beginTransferSnac(),
+
+    .sound_out_left(psx_audio_l),
+    .sound_out_right(psx_audio_r),
+    .audio_clock_out(psx_audio_clock),
+    .sound_out_valid(psx_audio_valid),
+
+    .increaseSSHeaderCount(1'b0),
+    .save_state(1'b0),
+    .load_state(1'b0),
+    .savestate_number('0),
+    .state_loaded(),
+    .validSStates(),
+    .rewind_on(),
+    .rewind_active(),
+
+    .cheat_clear(1'b0),
+    .cheats_enabled(1'b0),
+    .cheat_on(1'b0),
+    .cheat_in(128'h0),
+    .cheats_active(),
+
+    .Cheats_BusAddr(),
+    .Cheats_BusRnW(),
+    .Cheats_BusByteEnable(),
+    .Cheats_BusWriteData(),
+    .Cheats_Bus_ena(),
+    .Cheats_BusReadData(32'h0),
+    .Cheats_BusDone(1'b0)
+
 );
+
+`endif
 
 // Frame buffer
 frame_buffer_top
@@ -1022,6 +1284,7 @@ u_fb (
     .vin_r_i(psx_r),
     .vin_g_i(psx_g),
     .vin_b_i(psx_b),
+    .vin_il_frame_i(psx_interlace),
     .vin_width_i(psx_vid_width),
     .vin_height_i(psx_vid_height),
 
@@ -1049,34 +1312,108 @@ u_fb (
 );
 
 // Audio simulator
-//sine_1kHz u_audio_gen(
-//    .clk(clkhdmi),
-//    .clk_ena(audio_ena),
-//    .audio(audio_sample)
-//);
-
-//always_ff @(posedge clkhdmi) begin
-//    if (RESETN) begin
-//        audio_ena <= 1'b0;
-//        if (audio_divider != (AUDIO_DELAY - 1))
-//            audio_divider <= audio_divider + 1;
-//        else begin
-//            audio_divider <= 0;
-//            clk_audio = ~clk_audio;     // generate audio clock @ 32Khz
-//            if(clk_audio) // get new sample on falling edge
-//                audio_ena <= 1'b1;
-//        end
-//    end
-//end
-
-cdc_pulse u_cdc_pulse_clk_audio
-(
-    .rstn_i(RESETN),
-    .clk_src_i(psx_clk1x),
-    .clk_dest_i(clkhdmi),
-    .pulse_src_i(clk_audio),
-    .pulse_dest_o(clk_audio_hclk)
+/*
+sine_1kHz u_audio_gen(
+    .clk(clkhdmi),
+    .clk_ena(audio_ena),
+    .audio(audio_sample)
 );
+
+always_ff @(posedge clkhdmi) begin
+    if (RESETN) begin
+        audio_ena <= 1'b0;
+        if (audio_divider != (AUDIO_DELAY - 1))
+            audio_divider <= audio_divider + 1;
+        else begin
+            audio_divider <= 0;
+            clk_audio = ~clk_audio;     // generate audio clock @ 32Khz
+            if(clk_audio) // get new sample on falling edge
+                audio_ena <= 1'b1;
+        end
+    end
+end
+*/
+
+// PSX audio to the HDMI clock domain.
+// The SPU finishes a sample pair at a varying point in each sample period, and after it falls
+// behind (DDR3 latency) it catches up with several pairs in a burst. Each finished pair goes
+// into a FIFO; the HDMI side takes one pair per period of the SPU's steady sample clock.
+// Prefilling to half the FIFO absorbs the bursts (the SPU stashes at most 15 samples).
+localparam int AUDIO_FIFO_DEPTH   = 64;
+localparam int AUDIO_FIFO_PREFILL = 32;
+
+logic [2*AUDIO_BIT_WIDTH-1:0]           audio_fifo_q;
+logic                                   audio_fifo_empty;
+logic [$clog2(AUDIO_FIFO_DEPTH):0]      audio_fifo_rnum;
+logic                                   audio_fifo_rden;
+
+cdc_fifo_ssram #(
+    .RD_D_SIZE(2*AUDIO_BIT_WIDTH),
+    .WR_D_SIZE(2*AUDIO_BIT_WIDTH),
+    .RD_DEPTH(AUDIO_FIFO_DEPTH),
+    .WR_DEPTH(AUDIO_FIFO_DEPTH)
+)
+u_audio_fifo
+(
+    .Data({psx_audio_l, psx_audio_r}),
+    .WrClk(psx_clk1x),
+    .RdClk(clkhdmi),
+    .WrEn(psx_audio_valid),
+    .RdEn(audio_fifo_rden),
+    .Reset(psx_reset),
+    .AlmostEmptySetTh('0),
+    .AlmostEmptyClrTh('0),
+    .AlmostFullSetTh('0),
+    .AlmostFullClrTh('0),
+    .Wnum(),
+    .Rnum(audio_fifo_rnum),
+    .Almost_Empty(),
+    .Almost_Full(),
+    .Q(audio_fifo_q),
+    .Empty(audio_fifo_empty),
+    .Full()
+);
+
+// Sample clock into clkhdmi: two synchronizer flops, then edge detect
+logic [2:0] audio_tick_sync = '0;
+logic       audio_tick_rise;
+logic [2:0] audio_tick_delay = '0;
+logic       audio_playing = 1'b0;     // FIFO was prefilled; cleared again on an underrun
+
+// debug counters (clkhdmi domain), for GAO
+logic [15:0] audio_underruns = '0 /* synthesis syn_keep = 1 */;
+
+always_ff @(posedge clkhdmi) begin
+    audio_tick_sync <= {audio_tick_sync[1:0], psx_audio_clock};
+end
+assign audio_tick_rise = audio_tick_sync[1] & ~audio_tick_sync[2];
+
+always_ff @(posedge clkhdmi) begin
+    audio_fifo_rden <= 1'b0;
+
+    if (audio_tick_rise) begin
+        if (!audio_playing) begin
+            // wait for the prefill, holding the last pair (silence after power up) so the
+            // output does not jump
+            if (audio_fifo_rnum >= AUDIO_FIFO_PREFILL)
+                audio_playing <= 1'b1;
+        end else if (!audio_fifo_empty) begin
+            {hdmi_audio_l, hdmi_audio_r} <= audio_fifo_q;
+            audio_fifo_rden <= 1'b1;
+        end else begin
+            // underrun: hold the last pair and prefill again
+            audio_playing   <= 1'b0;
+            audio_underruns <= audio_underruns + 1'b1;
+        end
+    end
+end
+
+// The HDMI core latches the sample on the rising edge of its audio clock, so raise it a few
+// cycles after hdmi_audio_l/r were updated. Same period and duty as the SPU sample clock.
+always_ff @(posedge clkhdmi) begin
+    audio_tick_delay <= {audio_tick_delay[1:0], audio_tick_sync[2]};
+end
+assign hdmi_audio_clock = audio_tick_delay[2];
 
 // HDMI output.
 logic [2:0] tmds;
@@ -1096,13 +1433,13 @@ u_hdmi
 (
     .clk_pixel_x5(clkhdmi_x5),
     .clk_pixel(clkhdmi),
-    .clk_audio(clk_audio_hclk),
+    .clk_audio(hdmi_audio_clock),
 //    .rgb({r, g, b}),
     .pixel_r(vout_r),
     .pixel_g(vout_g),
     .pixel_b(vout_b),
     .reset(~(RESETN)),
-    .audio_sample_word('{2{audio_sample}}), // let's make it quiet for now
+    .audio_sample_word('{hdmi_audio_l, hdmi_audio_r}),
     .tmds(tmds),
     .tmds_clock(tmdsClk),
     .cx(cx),
@@ -1122,17 +1459,20 @@ ELVDS_OBUF tmds_bufds [3:0] (
     .OB({tmds_clk_n, tmds_d_n})
 );
 
-// genvar psx_gpio_i;
-// generate
-//     for (psx_gpio_i = 0; psx_gpio_i < 8; psx_gpio_i = psx_gpio_i + 1) begin: psx_gpio_iobuf
-//         IOBUF u_iobuf_psx_gpio
-//         (
-//             .I(psx_gpio_out[psx_gpio_i]),
-//             .O(psx_gpio_in[psx_gpio_i]),
-//             .OEN(psx_gpio_tris[psx_gpio_i]),
-//             .IO(PSX_GPIO[psx_gpio_i])
-//         );
-//     end
-// endgenerate
+//genvar psx_gpio_i;
+//generate
+//    for (psx_gpio_i = 0; psx_gpio_i < 8; psx_gpio_i = psx_gpio_i + 1) begin: psx_gpio_iobuf
+//        IOBUF u_iobuf_psx_gpio
+//        (
+//            .I(psx_gpio_out[psx_gpio_i]),
+//            .O(psx_gpio_in[psx_gpio_i]),
+//            .OEN(psx_gpio_tris[psx_gpio_i]),
+//            .IO(PSX_GPIO[psx_gpio_i])
+//        );
+//    end
+//endgenerate
+
+assign TEST_DDR3_INIT_DONE = ddr_init_done;
 
 endmodule
+`default_nettype wire

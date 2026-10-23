@@ -7,8 +7,8 @@
 
 module adc_control
 #(
-    parameter bit [9:0] ADC_FSCAL,
-    parameter bit signed [11:0] ADC_OFFSET
+    parameter bit [9:0] ADC_FSCAL = 10'd730,
+    parameter bit signed [11:0] ADC_OFFSET = -1180
 )
 (
 input  logic        clk_i,

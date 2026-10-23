@@ -1,0 +1,378 @@
+<?xml version="1" encoding="UTF-8"?>
+<GAO_CONFIG>
+    <Version>3.0</Version>
+    <Mode>Standard</Mode>
+    <AoCore index="0" sample_clock="psx_clk3x" trig_type="0" storage_depth="128" window_num="1" capture_amount="128" implementation="0" trigger_pos="8" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Bus capture_enable="true" name="u_sdram/sdram_dq_in[15:0]">
+                <Signal>u_sdram/sdram_dq_in[15]</Signal>
+                <Signal>u_sdram/sdram_dq_in[14]</Signal>
+                <Signal>u_sdram/sdram_dq_in[13]</Signal>
+                <Signal>u_sdram/sdram_dq_in[12]</Signal>
+                <Signal>u_sdram/sdram_dq_in[11]</Signal>
+                <Signal>u_sdram/sdram_dq_in[10]</Signal>
+                <Signal>u_sdram/sdram_dq_in[9]</Signal>
+                <Signal>u_sdram/sdram_dq_in[8]</Signal>
+                <Signal>u_sdram/sdram_dq_in[7]</Signal>
+                <Signal>u_sdram/sdram_dq_in[6]</Signal>
+                <Signal>u_sdram/sdram_dq_in[5]</Signal>
+                <Signal>u_sdram/sdram_dq_in[4]</Signal>
+                <Signal>u_sdram/sdram_dq_in[3]</Signal>
+                <Signal>u_sdram/sdram_dq_in[2]</Signal>
+                <Signal>u_sdram/sdram_dq_in[1]</Signal>
+                <Signal>u_sdram/sdram_dq_in[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/dq_reg[15:0]">
+                <Signal>u_sdram/dq_reg[15]</Signal>
+                <Signal>u_sdram/dq_reg[14]</Signal>
+                <Signal>u_sdram/dq_reg[13]</Signal>
+                <Signal>u_sdram/dq_reg[12]</Signal>
+                <Signal>u_sdram/dq_reg[11]</Signal>
+                <Signal>u_sdram/dq_reg[10]</Signal>
+                <Signal>u_sdram/dq_reg[9]</Signal>
+                <Signal>u_sdram/dq_reg[8]</Signal>
+                <Signal>u_sdram/dq_reg[7]</Signal>
+                <Signal>u_sdram/dq_reg[6]</Signal>
+                <Signal>u_sdram/dq_reg[5]</Signal>
+                <Signal>u_sdram/dq_reg[4]</Signal>
+                <Signal>u_sdram/dq_reg[3]</Signal>
+                <Signal>u_sdram/dq_reg[2]</Signal>
+                <Signal>u_sdram/dq_reg[1]</Signal>
+                <Signal>u_sdram/dq_reg[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/data_ready_delay1[12:0]">
+                <Signal>u_sdram/data_ready_delay1[12]</Signal>
+                <Signal>u_sdram/data_ready_delay1[11]</Signal>
+                <Signal>u_sdram/data_ready_delay1[10]</Signal>
+                <Signal>u_sdram/data_ready_delay1[9]</Signal>
+                <Signal>u_sdram/data_ready_delay1[8]</Signal>
+                <Signal>u_sdram/data_ready_delay1[7]</Signal>
+                <Signal>u_sdram/data_ready_delay1[6]</Signal>
+                <Signal>u_sdram/data_ready_delay1[5]</Signal>
+                <Signal>u_sdram/data_ready_delay1[4]</Signal>
+                <Signal>u_sdram/data_ready_delay1[3]</Signal>
+                <Signal>u_sdram/data_ready_delay1[2]</Signal>
+                <Signal>u_sdram/data_ready_delay1[1]</Signal>
+                <Signal>u_sdram/data_ready_delay1[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/state[3:0]">
+                <Signal>u_sdram/state[3]</Signal>
+                <Signal>u_sdram/state[2]</Signal>
+                <Signal>u_sdram/state[1]</Signal>
+                <Signal>u_sdram/state[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/command[2:0]">
+                <Signal>u_sdram/command[2]</Signal>
+                <Signal>u_sdram/command[1]</Signal>
+                <Signal>u_sdram/command[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/sdram_a_out[12:0]">
+                <Signal>u_sdram/sdram_a_out[12]</Signal>
+                <Signal>u_sdram/sdram_a_out[11]</Signal>
+                <Signal>u_sdram/sdram_a_out[10]</Signal>
+                <Signal>u_sdram/sdram_a_out[9]</Signal>
+                <Signal>u_sdram/sdram_a_out[8]</Signal>
+                <Signal>u_sdram/sdram_a_out[7]</Signal>
+                <Signal>u_sdram/sdram_a_out[6]</Signal>
+                <Signal>u_sdram/sdram_a_out[5]</Signal>
+                <Signal>u_sdram/sdram_a_out[4]</Signal>
+                <Signal>u_sdram/sdram_a_out[3]</Signal>
+                <Signal>u_sdram/sdram_a_out[2]</Signal>
+                <Signal>u_sdram/sdram_a_out[1]</Signal>
+                <Signal>u_sdram/sdram_a_out[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/ch1_dout[127:0]">
+                <Signal>u_sdram/ch1_dout[127]</Signal>
+                <Signal>u_sdram/ch1_dout[126]</Signal>
+                <Signal>u_sdram/ch1_dout[125]</Signal>
+                <Signal>u_sdram/ch1_dout[124]</Signal>
+                <Signal>u_sdram/ch1_dout[123]</Signal>
+                <Signal>u_sdram/ch1_dout[122]</Signal>
+                <Signal>u_sdram/ch1_dout[121]</Signal>
+                <Signal>u_sdram/ch1_dout[120]</Signal>
+                <Signal>u_sdram/ch1_dout[119]</Signal>
+                <Signal>u_sdram/ch1_dout[118]</Signal>
+                <Signal>u_sdram/ch1_dout[117]</Signal>
+                <Signal>u_sdram/ch1_dout[116]</Signal>
+                <Signal>u_sdram/ch1_dout[115]</Signal>
+                <Signal>u_sdram/ch1_dout[114]</Signal>
+                <Signal>u_sdram/ch1_dout[113]</Signal>
+                <Signal>u_sdram/ch1_dout[112]</Signal>
+                <Signal>u_sdram/ch1_dout[111]</Signal>
+                <Signal>u_sdram/ch1_dout[110]</Signal>
+                <Signal>u_sdram/ch1_dout[109]</Signal>
+                <Signal>u_sdram/ch1_dout[108]</Signal>
+                <Signal>u_sdram/ch1_dout[107]</Signal>
+                <Signal>u_sdram/ch1_dout[106]</Signal>
+                <Signal>u_sdram/ch1_dout[105]</Signal>
+                <Signal>u_sdram/ch1_dout[104]</Signal>
+                <Signal>u_sdram/ch1_dout[103]</Signal>
+                <Signal>u_sdram/ch1_dout[102]</Signal>
+                <Signal>u_sdram/ch1_dout[101]</Signal>
+                <Signal>u_sdram/ch1_dout[100]</Signal>
+                <Signal>u_sdram/ch1_dout[99]</Signal>
+                <Signal>u_sdram/ch1_dout[98]</Signal>
+                <Signal>u_sdram/ch1_dout[97]</Signal>
+                <Signal>u_sdram/ch1_dout[96]</Signal>
+                <Signal>u_sdram/ch1_dout[95]</Signal>
+                <Signal>u_sdram/ch1_dout[94]</Signal>
+                <Signal>u_sdram/ch1_dout[93]</Signal>
+                <Signal>u_sdram/ch1_dout[92]</Signal>
+                <Signal>u_sdram/ch1_dout[91]</Signal>
+                <Signal>u_sdram/ch1_dout[90]</Signal>
+                <Signal>u_sdram/ch1_dout[89]</Signal>
+                <Signal>u_sdram/ch1_dout[88]</Signal>
+                <Signal>u_sdram/ch1_dout[87]</Signal>
+                <Signal>u_sdram/ch1_dout[86]</Signal>
+                <Signal>u_sdram/ch1_dout[85]</Signal>
+                <Signal>u_sdram/ch1_dout[84]</Signal>
+                <Signal>u_sdram/ch1_dout[83]</Signal>
+                <Signal>u_sdram/ch1_dout[82]</Signal>
+                <Signal>u_sdram/ch1_dout[81]</Signal>
+                <Signal>u_sdram/ch1_dout[80]</Signal>
+                <Signal>u_sdram/ch1_dout[79]</Signal>
+                <Signal>u_sdram/ch1_dout[78]</Signal>
+                <Signal>u_sdram/ch1_dout[77]</Signal>
+                <Signal>u_sdram/ch1_dout[76]</Signal>
+                <Signal>u_sdram/ch1_dout[75]</Signal>
+                <Signal>u_sdram/ch1_dout[74]</Signal>
+                <Signal>u_sdram/ch1_dout[73]</Signal>
+                <Signal>u_sdram/ch1_dout[72]</Signal>
+                <Signal>u_sdram/ch1_dout[71]</Signal>
+                <Signal>u_sdram/ch1_dout[70]</Signal>
+                <Signal>u_sdram/ch1_dout[69]</Signal>
+                <Signal>u_sdram/ch1_dout[68]</Signal>
+                <Signal>u_sdram/ch1_dout[67]</Signal>
+                <Signal>u_sdram/ch1_dout[66]</Signal>
+                <Signal>u_sdram/ch1_dout[65]</Signal>
+                <Signal>u_sdram/ch1_dout[64]</Signal>
+                <Signal>u_sdram/ch1_dout[63]</Signal>
+                <Signal>u_sdram/ch1_dout[62]</Signal>
+                <Signal>u_sdram/ch1_dout[61]</Signal>
+                <Signal>u_sdram/ch1_dout[60]</Signal>
+                <Signal>u_sdram/ch1_dout[59]</Signal>
+                <Signal>u_sdram/ch1_dout[58]</Signal>
+                <Signal>u_sdram/ch1_dout[57]</Signal>
+                <Signal>u_sdram/ch1_dout[56]</Signal>
+                <Signal>u_sdram/ch1_dout[55]</Signal>
+                <Signal>u_sdram/ch1_dout[54]</Signal>
+                <Signal>u_sdram/ch1_dout[53]</Signal>
+                <Signal>u_sdram/ch1_dout[52]</Signal>
+                <Signal>u_sdram/ch1_dout[51]</Signal>
+                <Signal>u_sdram/ch1_dout[50]</Signal>
+                <Signal>u_sdram/ch1_dout[49]</Signal>
+                <Signal>u_sdram/ch1_dout[48]</Signal>
+                <Signal>u_sdram/ch1_dout[47]</Signal>
+                <Signal>u_sdram/ch1_dout[46]</Signal>
+                <Signal>u_sdram/ch1_dout[45]</Signal>
+                <Signal>u_sdram/ch1_dout[44]</Signal>
+                <Signal>u_sdram/ch1_dout[43]</Signal>
+                <Signal>u_sdram/ch1_dout[42]</Signal>
+                <Signal>u_sdram/ch1_dout[41]</Signal>
+                <Signal>u_sdram/ch1_dout[40]</Signal>
+                <Signal>u_sdram/ch1_dout[39]</Signal>
+                <Signal>u_sdram/ch1_dout[38]</Signal>
+                <Signal>u_sdram/ch1_dout[37]</Signal>
+                <Signal>u_sdram/ch1_dout[36]</Signal>
+                <Signal>u_sdram/ch1_dout[35]</Signal>
+                <Signal>u_sdram/ch1_dout[34]</Signal>
+                <Signal>u_sdram/ch1_dout[33]</Signal>
+                <Signal>u_sdram/ch1_dout[32]</Signal>
+                <Signal>u_sdram/ch1_dout[31]</Signal>
+                <Signal>u_sdram/ch1_dout[30]</Signal>
+                <Signal>u_sdram/ch1_dout[29]</Signal>
+                <Signal>u_sdram/ch1_dout[28]</Signal>
+                <Signal>u_sdram/ch1_dout[27]</Signal>
+                <Signal>u_sdram/ch1_dout[26]</Signal>
+                <Signal>u_sdram/ch1_dout[25]</Signal>
+                <Signal>u_sdram/ch1_dout[24]</Signal>
+                <Signal>u_sdram/ch1_dout[23]</Signal>
+                <Signal>u_sdram/ch1_dout[22]</Signal>
+                <Signal>u_sdram/ch1_dout[21]</Signal>
+                <Signal>u_sdram/ch1_dout[20]</Signal>
+                <Signal>u_sdram/ch1_dout[19]</Signal>
+                <Signal>u_sdram/ch1_dout[18]</Signal>
+                <Signal>u_sdram/ch1_dout[17]</Signal>
+                <Signal>u_sdram/ch1_dout[16]</Signal>
+                <Signal>u_sdram/ch1_dout[15]</Signal>
+                <Signal>u_sdram/ch1_dout[14]</Signal>
+                <Signal>u_sdram/ch1_dout[13]</Signal>
+                <Signal>u_sdram/ch1_dout[12]</Signal>
+                <Signal>u_sdram/ch1_dout[11]</Signal>
+                <Signal>u_sdram/ch1_dout[10]</Signal>
+                <Signal>u_sdram/ch1_dout[9]</Signal>
+                <Signal>u_sdram/ch1_dout[8]</Signal>
+                <Signal>u_sdram/ch1_dout[7]</Signal>
+                <Signal>u_sdram/ch1_dout[6]</Signal>
+                <Signal>u_sdram/ch1_dout[5]</Signal>
+                <Signal>u_sdram/ch1_dout[4]</Signal>
+                <Signal>u_sdram/ch1_dout[3]</Signal>
+                <Signal>u_sdram/ch1_dout[2]</Signal>
+                <Signal>u_sdram/ch1_dout[1]</Signal>
+                <Signal>u_sdram/ch1_dout[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/cache_wr[3:0]">
+                <Signal>u_sdram/cache_wr[3]</Signal>
+                <Signal>u_sdram/cache_wr[2]</Signal>
+                <Signal>u_sdram/cache_wr[1]</Signal>
+                <Signal>u_sdram/cache_wr[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/cache_data[31:0]">
+                <Signal>u_sdram/cache_data[31]</Signal>
+                <Signal>u_sdram/cache_data[30]</Signal>
+                <Signal>u_sdram/cache_data[29]</Signal>
+                <Signal>u_sdram/cache_data[28]</Signal>
+                <Signal>u_sdram/cache_data[27]</Signal>
+                <Signal>u_sdram/cache_data[26]</Signal>
+                <Signal>u_sdram/cache_data[25]</Signal>
+                <Signal>u_sdram/cache_data[24]</Signal>
+                <Signal>u_sdram/cache_data[23]</Signal>
+                <Signal>u_sdram/cache_data[22]</Signal>
+                <Signal>u_sdram/cache_data[21]</Signal>
+                <Signal>u_sdram/cache_data[20]</Signal>
+                <Signal>u_sdram/cache_data[19]</Signal>
+                <Signal>u_sdram/cache_data[18]</Signal>
+                <Signal>u_sdram/cache_data[17]</Signal>
+                <Signal>u_sdram/cache_data[16]</Signal>
+                <Signal>u_sdram/cache_data[15]</Signal>
+                <Signal>u_sdram/cache_data[14]</Signal>
+                <Signal>u_sdram/cache_data[13]</Signal>
+                <Signal>u_sdram/cache_data[12]</Signal>
+                <Signal>u_sdram/cache_data[11]</Signal>
+                <Signal>u_sdram/cache_data[10]</Signal>
+                <Signal>u_sdram/cache_data[9]</Signal>
+                <Signal>u_sdram/cache_data[8]</Signal>
+                <Signal>u_sdram/cache_data[7]</Signal>
+                <Signal>u_sdram/cache_data[6]</Signal>
+                <Signal>u_sdram/cache_data[5]</Signal>
+                <Signal>u_sdram/cache_data[4]</Signal>
+                <Signal>u_sdram/cache_data[3]</Signal>
+                <Signal>u_sdram/cache_data[2]</Signal>
+                <Signal>u_sdram/cache_data[1]</Signal>
+                <Signal>u_sdram/cache_data[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_sdram/cache_addr[7:0]">
+                <Signal>u_sdram/cache_addr[7]</Signal>
+                <Signal>u_sdram/cache_addr[6]</Signal>
+                <Signal>u_sdram/cache_addr[5]</Signal>
+                <Signal>u_sdram/cache_addr[4]</Signal>
+                <Signal>u_sdram/cache_addr[3]</Signal>
+                <Signal>u_sdram/cache_addr[2]</Signal>
+                <Signal>u_sdram/cache_addr[1]</Signal>
+                <Signal>u_sdram/cache_addr[0]</Signal>
+            </Bus>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>u_sdram/data_ready_delay1[12]</Signal>
+                    <Signal>u_sdram/cache_buffer</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="11" value1="00" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <AoCore index="1" sample_clock="psx_clk3x_p" trig_type="0" storage_depth="128" window_num="1" capture_amount="128" implementation="0" trigger_pos="8" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Bus capture_enable="true" name="u_sdram/sdram_dq_in[15:0]">
+                <Signal>u_sdram/sdram_dq_in[15]</Signal>
+                <Signal>u_sdram/sdram_dq_in[14]</Signal>
+                <Signal>u_sdram/sdram_dq_in[13]</Signal>
+                <Signal>u_sdram/sdram_dq_in[12]</Signal>
+                <Signal>u_sdram/sdram_dq_in[11]</Signal>
+                <Signal>u_sdram/sdram_dq_in[10]</Signal>
+                <Signal>u_sdram/sdram_dq_in[9]</Signal>
+                <Signal>u_sdram/sdram_dq_in[8]</Signal>
+                <Signal>u_sdram/sdram_dq_in[7]</Signal>
+                <Signal>u_sdram/sdram_dq_in[6]</Signal>
+                <Signal>u_sdram/sdram_dq_in[5]</Signal>
+                <Signal>u_sdram/sdram_dq_in[4]</Signal>
+                <Signal>u_sdram/sdram_dq_in[3]</Signal>
+                <Signal>u_sdram/sdram_dq_in[2]</Signal>
+                <Signal>u_sdram/sdram_dq_in[1]</Signal>
+                <Signal>u_sdram/sdram_dq_in[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">u_sdram/data_ready_delay1[12]</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>u_sdram/data_ready_delay1[12]</Signal>
+                    <Signal>u_sdram/cache_buffer</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="11" value1="00" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <GAO_ID>0011110001000101</GAO_ID>
+</GAO_CONFIG>

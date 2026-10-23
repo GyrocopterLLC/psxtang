@@ -1,0 +1,542 @@
+<?xml version="1" encoding="UTF-8"?>
+<GAO_CONFIG>
+    <Version>3.0</Version>
+    <Mode>Standard</Mode>
+    <AoCore index="0" sample_clock="psx_clk1x" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="32" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Bus capture_enable="true" name="upsx/icpu/PC[31:0]">
+                <Signal>upsx/icpu/PC[31]</Signal>
+                <Signal>upsx/icpu/PC[30]</Signal>
+                <Signal>upsx/icpu/PC[29]</Signal>
+                <Signal>upsx/icpu/PC[28]</Signal>
+                <Signal>upsx/icpu/PC[27]</Signal>
+                <Signal>upsx/icpu/PC[26]</Signal>
+                <Signal>upsx/icpu/PC[25]</Signal>
+                <Signal>upsx/icpu/PC[24]</Signal>
+                <Signal>upsx/icpu/PC[23]</Signal>
+                <Signal>upsx/icpu/PC[22]</Signal>
+                <Signal>upsx/icpu/PC[21]</Signal>
+                <Signal>upsx/icpu/PC[20]</Signal>
+                <Signal>upsx/icpu/PC[19]</Signal>
+                <Signal>upsx/icpu/PC[18]</Signal>
+                <Signal>upsx/icpu/PC[17]</Signal>
+                <Signal>upsx/icpu/PC[16]</Signal>
+                <Signal>upsx/icpu/PC[15]</Signal>
+                <Signal>upsx/icpu/PC[14]</Signal>
+                <Signal>upsx/icpu/PC[13]</Signal>
+                <Signal>upsx/icpu/PC[12]</Signal>
+                <Signal>upsx/icpu/PC[11]</Signal>
+                <Signal>upsx/icpu/PC[10]</Signal>
+                <Signal>upsx/icpu/PC[9]</Signal>
+                <Signal>upsx/icpu/PC[8]</Signal>
+                <Signal>upsx/icpu/PC[7]</Signal>
+                <Signal>upsx/icpu/PC[6]</Signal>
+                <Signal>upsx/icpu/PC[5]</Signal>
+                <Signal>upsx/icpu/PC[4]</Signal>
+                <Signal>upsx/icpu/PC[3]</Signal>
+                <Signal>upsx/icpu/PC[2]</Signal>
+                <Signal>upsx/icpu/PC[1]</Signal>
+                <Signal>upsx/icpu/PC[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">upsx/reset</Signal>
+            <Bus capture_enable="true" name="upsx/icpu/mem_addressInstr[31:0]">
+                <Signal>upsx/icpu/mem_addressInstr[31]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[30]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[29]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[28]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[27]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[26]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[25]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[24]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[23]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[22]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[21]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[20]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[19]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[18]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[17]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[16]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[15]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[14]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[13]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[12]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[11]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[10]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[9]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[8]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[7]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[6]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[5]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[4]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[3]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[2]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[1]</Signal>
+                <Signal>upsx/icpu/mem_addressInstr[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">upsx/icpu/mem_done</Signal>
+            <Signal capture_enable="true">upsx/icpu/mem_isCache</Signal>
+            <Signal capture_enable="true">upsx/icpu/mem_isData</Signal>
+            <Signal capture_enable="true">upsx/icpu/mem_request</Signal>
+            <Signal capture_enable="true">upsx/icpu/mem_rnw</Signal>
+            <Signal capture_enable="true">upsx/irqRequest</Signal>
+            <Bus capture_enable="true" name="upsx/icpu/opcodeCacheMuxed[31:0]">
+                <Signal>upsx/icpu/opcodeCacheMuxed[31]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[30]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[29]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[28]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[27]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[26]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[25]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[24]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[23]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[22]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[21]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[20]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[19]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[18]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[17]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[16]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[15]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[14]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[13]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[12]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[11]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[10]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[9]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[8]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[7]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[6]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[5]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[4]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[3]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[2]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[1]</Signal>
+                <Signal>upsx/icpu/opcodeCacheMuxed[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="upsx/icpu/exception[4:0]">
+                <Signal>upsx/icpu/exception[4]</Signal>
+                <Signal>upsx/icpu/exception[3]</Signal>
+                <Signal>upsx/icpu/exception[2]</Signal>
+                <Signal>upsx/icpu/exception[1]</Signal>
+                <Signal>upsx/icpu/exception[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="upsx/icpu/exceptionCode[3:0]">
+                <Signal>upsx/icpu/exceptionCode[3]</Signal>
+                <Signal>upsx/icpu/exceptionCode[2]</Signal>
+                <Signal>upsx/icpu/exceptionCode[1]</Signal>
+                <Signal>upsx/icpu/exceptionCode[0]</Signal>
+            </Bus>
+            <Bus capture_enable="false" name="upsx/icpu/mem_addressData[31:0]">
+                <Signal>upsx/icpu/mem_addressData[31]</Signal>
+                <Signal>upsx/icpu/mem_addressData[30]</Signal>
+                <Signal>upsx/icpu/mem_addressData[29]</Signal>
+                <Signal>upsx/icpu/mem_addressData[28]</Signal>
+                <Signal>upsx/icpu/mem_addressData[27]</Signal>
+                <Signal>upsx/icpu/mem_addressData[26]</Signal>
+                <Signal>upsx/icpu/mem_addressData[25]</Signal>
+                <Signal>upsx/icpu/mem_addressData[24]</Signal>
+                <Signal>upsx/icpu/mem_addressData[23]</Signal>
+                <Signal>upsx/icpu/mem_addressData[22]</Signal>
+                <Signal>upsx/icpu/mem_addressData[21]</Signal>
+                <Signal>upsx/icpu/mem_addressData[20]</Signal>
+                <Signal>upsx/icpu/mem_addressData[19]</Signal>
+                <Signal>upsx/icpu/mem_addressData[18]</Signal>
+                <Signal>upsx/icpu/mem_addressData[17]</Signal>
+                <Signal>upsx/icpu/mem_addressData[16]</Signal>
+                <Signal>upsx/icpu/mem_addressData[15]</Signal>
+                <Signal>upsx/icpu/mem_addressData[14]</Signal>
+                <Signal>upsx/icpu/mem_addressData[13]</Signal>
+                <Signal>upsx/icpu/mem_addressData[12]</Signal>
+                <Signal>upsx/icpu/mem_addressData[11]</Signal>
+                <Signal>upsx/icpu/mem_addressData[10]</Signal>
+                <Signal>upsx/icpu/mem_addressData[9]</Signal>
+                <Signal>upsx/icpu/mem_addressData[8]</Signal>
+                <Signal>upsx/icpu/mem_addressData[7]</Signal>
+                <Signal>upsx/icpu/mem_addressData[6]</Signal>
+                <Signal>upsx/icpu/mem_addressData[5]</Signal>
+                <Signal>upsx/icpu/mem_addressData[4]</Signal>
+                <Signal>upsx/icpu/mem_addressData[3]</Signal>
+                <Signal>upsx/icpu/mem_addressData[2]</Signal>
+                <Signal>upsx/icpu/mem_addressData[1]</Signal>
+                <Signal>upsx/icpu/mem_addressData[0]</Signal>
+            </Bus>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Bus restorename="upsx/icpu/mem_addressInstr[31:0]">
+                        <Signal>upsx/icpu/mem_addressInstr[31]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[30]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[29]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[28]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[27]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[26]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[25]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[24]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[23]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[22]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[21]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[20]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[19]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[18]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[17]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[16]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[15]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[14]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[13]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[12]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[11]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[10]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[9]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[8]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[7]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[6]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[5]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[4]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[3]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[2]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[1]</Signal>
+                        <Signal>upsx/icpu/mem_addressInstr[0]</Signal>
+                    </Bus>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="10111111110000000000000000000000" value1="00000000000000000000000000000000" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <AoCore index="1" sample_clock="psx_clk2x" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="32" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Bus capture_enable="true" name="upsx/igpu/vram_ADDR[27:0]">
+                <Signal>upsx/igpu/vram_ADDR[27]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[26]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[25]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[24]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[23]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[22]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[21]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[20]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[19]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[18]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[17]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[16]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[15]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[14]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[13]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[12]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[11]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[10]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[9]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[8]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[7]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[6]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[5]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[4]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[3]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[2]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[1]</Signal>
+                <Signal>upsx/igpu/vram_ADDR[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="upsx/igpu/vram_BE[7:0]">
+                <Signal>upsx/igpu/vram_BE[7]</Signal>
+                <Signal>upsx/igpu/vram_BE[6]</Signal>
+                <Signal>upsx/igpu/vram_BE[5]</Signal>
+                <Signal>upsx/igpu/vram_BE[4]</Signal>
+                <Signal>upsx/igpu/vram_BE[3]</Signal>
+                <Signal>upsx/igpu/vram_BE[2]</Signal>
+                <Signal>upsx/igpu/vram_BE[1]</Signal>
+                <Signal>upsx/igpu/vram_BE[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="upsx/igpu/vram_BURSTCNT[7:0]">
+                <Signal>upsx/igpu/vram_BURSTCNT[7]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[6]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[5]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[4]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[3]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[2]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[1]</Signal>
+                <Signal>upsx/igpu/vram_BURSTCNT[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">upsx/igpu/vram_BUSY</Signal>
+            <Signal capture_enable="true">upsx/igpu/vram_DOUT_READY</Signal>
+            <Signal capture_enable="true">upsx/igpu/vram_WE</Signal>
+            <Signal capture_enable="true">upsx/igpu/vram_RD</Signal>
+            <Bus capture_enable="false" name="upsx/igpu/vram_DIN[63:0]">
+                <Signal>upsx/igpu/vram_DIN[63]</Signal>
+                <Signal>upsx/igpu/vram_DIN[62]</Signal>
+                <Signal>upsx/igpu/vram_DIN[61]</Signal>
+                <Signal>upsx/igpu/vram_DIN[60]</Signal>
+                <Signal>upsx/igpu/vram_DIN[59]</Signal>
+                <Signal>upsx/igpu/vram_DIN[58]</Signal>
+                <Signal>upsx/igpu/vram_DIN[57]</Signal>
+                <Signal>upsx/igpu/vram_DIN[56]</Signal>
+                <Signal>upsx/igpu/vram_DIN[55]</Signal>
+                <Signal>upsx/igpu/vram_DIN[54]</Signal>
+                <Signal>upsx/igpu/vram_DIN[53]</Signal>
+                <Signal>upsx/igpu/vram_DIN[52]</Signal>
+                <Signal>upsx/igpu/vram_DIN[51]</Signal>
+                <Signal>upsx/igpu/vram_DIN[50]</Signal>
+                <Signal>upsx/igpu/vram_DIN[49]</Signal>
+                <Signal>upsx/igpu/vram_DIN[48]</Signal>
+                <Signal>upsx/igpu/vram_DIN[47]</Signal>
+                <Signal>upsx/igpu/vram_DIN[46]</Signal>
+                <Signal>upsx/igpu/vram_DIN[45]</Signal>
+                <Signal>upsx/igpu/vram_DIN[44]</Signal>
+                <Signal>upsx/igpu/vram_DIN[43]</Signal>
+                <Signal>upsx/igpu/vram_DIN[42]</Signal>
+                <Signal>upsx/igpu/vram_DIN[41]</Signal>
+                <Signal>upsx/igpu/vram_DIN[40]</Signal>
+                <Signal>upsx/igpu/vram_DIN[39]</Signal>
+                <Signal>upsx/igpu/vram_DIN[38]</Signal>
+                <Signal>upsx/igpu/vram_DIN[37]</Signal>
+                <Signal>upsx/igpu/vram_DIN[36]</Signal>
+                <Signal>upsx/igpu/vram_DIN[35]</Signal>
+                <Signal>upsx/igpu/vram_DIN[34]</Signal>
+                <Signal>upsx/igpu/vram_DIN[33]</Signal>
+                <Signal>upsx/igpu/vram_DIN[32]</Signal>
+                <Signal>upsx/igpu/vram_DIN[31]</Signal>
+                <Signal>upsx/igpu/vram_DIN[30]</Signal>
+                <Signal>upsx/igpu/vram_DIN[29]</Signal>
+                <Signal>upsx/igpu/vram_DIN[28]</Signal>
+                <Signal>upsx/igpu/vram_DIN[27]</Signal>
+                <Signal>upsx/igpu/vram_DIN[26]</Signal>
+                <Signal>upsx/igpu/vram_DIN[25]</Signal>
+                <Signal>upsx/igpu/vram_DIN[24]</Signal>
+                <Signal>upsx/igpu/vram_DIN[23]</Signal>
+                <Signal>upsx/igpu/vram_DIN[22]</Signal>
+                <Signal>upsx/igpu/vram_DIN[21]</Signal>
+                <Signal>upsx/igpu/vram_DIN[20]</Signal>
+                <Signal>upsx/igpu/vram_DIN[19]</Signal>
+                <Signal>upsx/igpu/vram_DIN[18]</Signal>
+                <Signal>upsx/igpu/vram_DIN[17]</Signal>
+                <Signal>upsx/igpu/vram_DIN[16]</Signal>
+                <Signal>upsx/igpu/vram_DIN[15]</Signal>
+                <Signal>upsx/igpu/vram_DIN[14]</Signal>
+                <Signal>upsx/igpu/vram_DIN[13]</Signal>
+                <Signal>upsx/igpu/vram_DIN[12]</Signal>
+                <Signal>upsx/igpu/vram_DIN[11]</Signal>
+                <Signal>upsx/igpu/vram_DIN[10]</Signal>
+                <Signal>upsx/igpu/vram_DIN[9]</Signal>
+                <Signal>upsx/igpu/vram_DIN[8]</Signal>
+                <Signal>upsx/igpu/vram_DIN[7]</Signal>
+                <Signal>upsx/igpu/vram_DIN[6]</Signal>
+                <Signal>upsx/igpu/vram_DIN[5]</Signal>
+                <Signal>upsx/igpu/vram_DIN[4]</Signal>
+                <Signal>upsx/igpu/vram_DIN[3]</Signal>
+                <Signal>upsx/igpu/vram_DIN[2]</Signal>
+                <Signal>upsx/igpu/vram_DIN[1]</Signal>
+                <Signal>upsx/igpu/vram_DIN[0]</Signal>
+            </Bus>
+            <Bus capture_enable="false" name="upsx/igpu/vram_DOUT[63:0]">
+                <Signal>upsx/igpu/vram_DOUT[63]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[62]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[61]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[60]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[59]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[58]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[57]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[56]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[55]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[54]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[53]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[52]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[51]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[50]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[49]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[48]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[47]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[46]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[45]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[44]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[43]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[42]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[41]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[40]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[39]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[38]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[37]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[36]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[35]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[34]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[33]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[32]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[31]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[30]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[29]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[28]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[27]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[26]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[25]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[24]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[23]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[22]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[21]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[20]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[19]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[18]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[17]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[16]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[15]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[14]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[13]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[12]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[11]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[10]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[9]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[8]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[7]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[6]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[5]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[4]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[3]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[2]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[1]</Signal>
+                <Signal>upsx/igpu/vram_DOUT[0]</Signal>
+            </Bus>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>upsx/igpu/igpu_poly/pipeline_new</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="1" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="R" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <AoCore index="2" sample_clock="ddr3_memory_clk_div4" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="32" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Signal capture_enable="true">ddr_cmd_en</Signal>
+            <Signal capture_enable="true">ddr_cmd</Signal>
+            <Signal capture_enable="true">ddr_cmd_ready</Signal>
+            <Signal capture_enable="true">ddr_data_ready</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_wr_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_rd_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_rd_data_valid_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr1_busy_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_wr_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_rd_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_rd_data_valid_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr2_busy_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_wr_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_rd_en_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_rd_data_valid_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr3_busy_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr_wr_en_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr_rd_en_o</Signal>
+            <Signal capture_enable="true">u_arb/ddr_rd_data_valid_i</Signal>
+            <Signal capture_enable="true">u_arb/ddr_busy_i</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>upsx/igpu/igpu_poly/pipeline_new</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="1" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="R" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <GAO_ID>1001000001111101</GAO_ID>
+</GAO_CONFIG>

@@ -145,6 +145,7 @@ reg [3:0]   ch3buf_be;
 wire [15:0] sdram_dq_in;
 reg  [15:0] sdram_dq_out;
 reg         sdram_dq_out_en;
+reg         sdram_dq_out_en_hold = 0; // sdram_dq_out_en one cycle late, extends the DQ drive past the last write
 
 // SDRAM command and address output port
 reg [12:0]  sdram_a_out;     // 13 bit multiplexed address bus
@@ -319,6 +320,10 @@ always @(posedge clk) begin
 
 	// SDRAM_DQ <= 16'bZ;
    sdram_dq_out_en <= 1'b0;
+   // the write data goes through the ODELAY but OEN does not, so without this the bus is released
+   // before the SDRAM latches the last write word. sdram_dq_out is not cleared, so it stays valid.
+   // Read data comes back at least 5 cycles after a write ends, so there is no contention.
+   sdram_dq_out_en_hold <= sdram_dq_out_en;
 
    if (SDRAM_EN) begin
 
@@ -369,6 +374,7 @@ always @(posedge clk) begin
             if (saved_128read) begin
                command <= CMD_READ;
                sdram_a_out <= cas_addr;
+               sdram_a_out[10] <= 1'b0; // no auto precharge, more reads to this row follow
             end
          end
 
@@ -384,6 +390,7 @@ always @(posedge clk) begin
             if (saved_128read) begin
                command <= CMD_READ;
                sdram_a_out <= cas_addr;
+               sdram_a_out[10] <= 1'b0; // no auto precharge, more reads to this row follow
             end
          end
 
@@ -397,9 +404,10 @@ always @(posedge clk) begin
          STATE_IDLE_4: begin
             state <= STATE_IDLE_3;
             if (saved_128read) begin
+               // last read of the 128 bit burst: A10 from cas_addr is set, auto precharge
+               // saved_128read stays set until STATE_IDLE so STATE_IDLE_1 can hold off its refresh
                command       <= CMD_READ;
                sdram_a_out       <= cas_addr;
-               saved_128read <= 0;
             end
          end
 
@@ -414,7 +422,9 @@ always @(posedge clk) begin
          STATE_IDLE_1: begin
             state      <= STATE_IDLE;
             // mask possible refresh to reduce colliding.
-            if (refresh_count > cycles_per_refresh) begin
+            // after a 128 bit read the auto precharge on the last read is still within tRP here,
+            // so leave the refresh for STATE_IDLE one cycle later
+            if (refresh_count > cycles_per_refresh && !saved_128read) begin
                //------------------------------------------------------------------------
                //-- Start the refresh cycle.
                //-- This tasks tRFC (66ns), so 7 idle cycles are needed @ 120MHz
@@ -521,6 +531,9 @@ always @(posedge clk) begin
             else begin
                command <= CMD_READ;
                state   <= STATE_IDLE_9;
+               // 128 bit reads issue 4 back to back reads to the same row. Auto precharge only on
+               // the last one, a read to a bank that is already precharging returns garbage
+               if (saved_128read) sdram_a_out[10] <= 1'b0;
                   if(ch == 0) data_ready_delay1[CAS_LATENCY+BURST_LENGTH+1] <= 1;
                else if(ch == 1) data_ready_delay2[CAS_LATENCY+BURST_LENGTH+1] <= 1;
                else             data_ready_delay3[CAS_LATENCY+BURST_LENGTH+1] <= 1;
@@ -535,9 +548,11 @@ always @(posedge clk) begin
                sdram_dq_out         <= saved_data[31:16];
                sdram_dq_out_en      <= 1'b1;
                sdram_a_out[12:11]       <= ~saved_be[3:2];
+               // loaded unconditionally: saved_data and cas_addr are not used again when the burst
+               // ends (STATE_IDLE reloads them), and keeping the bank compare off their CE fixes clk3x setup
+               saved_data               <= dmafifo_data;
+               cas_addr[8:0]            <= dmafifo_adr[9:1];
                if(~dmafifo_empty && (lastbank == dmafifo_adr[20:10])) begin
-                  cas_addr[8:0]     <= dmafifo_adr[9:1];
-                  saved_data        <= dmafifo_data;
                   state             <= STATE_RW1;
                   dmafifo_read      <= 1'b1;
                end else begin
@@ -660,8 +675,22 @@ ODDR u_SDRAM_CLK
 );
 
 // experimentally determined delays using super professional method of trying and seeing what works
-`define ODELAY_COUNT 140  // about 2000 ps (2 ns)
-`define IDELAY_COUNT 60   // about 1000 ps (1 ns)
+
+// IODELAY math:
+// base delay with count = 0 is around 250 ps
+// each additional count is 12.5 ps
+// note that while the count value is 0-255, the actual delay unit range is 1-256
+// Examples:
+// |   COUNT    |  FIXED DELAY   | ADDITIONAL DELAY   | TOTAL DELAY   |
+// |     0      |      250       |        12.5        |     250.0 ps  |
+// |    10      |      250       |       137.5        |     387.5 ps  |
+// |    35      |      250       |       450.0        |     700.0 ps  |
+// |   140      |      250       |      1762.5        |    2012.5 ps  |
+// |   190      |      250       |      2387.5        |    2637.5 ps  |
+// |   255      |      250       |      3200.0        |    3450.0 ps  |
+
+`define ODELAY_COUNT 140
+`define IDELAY_COUNT 255
 
 genvar dqi;
 generate
@@ -700,7 +729,7 @@ generate
          .IO(SDRAM_DQ[dqi]),
          .I(dqo_postdelay),
          .O(dqi_predelay),
-         .OEN(!sdram_dq_out_en)
+         .OEN(!(sdram_dq_out_en | sdram_dq_out_en_hold))
       );
 
    end

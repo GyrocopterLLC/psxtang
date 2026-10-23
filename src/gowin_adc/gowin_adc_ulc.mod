@@ -1,0 +1,23 @@
+-series GW5AST
+-device GW5AST-138
+-device_version C
+-package PBGA484A
+-part_number GW5AST-LV138PG484AC1/I0
+
+
+-mod_name Gowin_ADC_ULC
+-file_name gowin_adc_ulc
+-path D:/fpga/psx_cpu_and_loader/src/gowin_adc/
+-file_type vlg
+-ip_version 1.0
+-type ADC
+-voltage LV
+-adc_select ADCULC
+-adc_mode temperature
+-div 1
+-vsen_ctl_sel 0
+-clk_sel osc
+-rate_change_ctrl 16
+-sample_cnt_sel 128
+-fscal_value 730
+-offset -1180

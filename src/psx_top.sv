@@ -1,3 +1,6 @@
+
+//`define DISABLE_GTE
+
 module psx_top
 (
     input  logic                clk1x,
@@ -69,16 +72,7 @@ module psx_top
     output logic                video_fbmode,
     output logic                video_fb24,
     output logic [2:0]          video_hResMode,
-    output logic [3:0]          video_frameindex,
-
-    // SPU
-    output logic [15:0]         sound_out_left,
-    output logic [15:0]         sound_out_right,
-    output logic                sound_tick
-
-    // output logic [7:0]          gpio_out,
-    // output logic [7:0]          gpio_tris,
-    // input  logic [7:0]          gpio_in
+    output logic [3:0]          video_frameindex
 );
 
 // internal signals
@@ -143,6 +137,7 @@ logic                           irq_LIGHTPEN;
 assign irq_CDROM = 1'b0;
 assign irq_PAD = 1'b0;
 assign irq_SIO = 1'b0;
+assign irq_SPU = 1'b0;
 assign irq_LIGHTPEN = 1'b0;
 
 logic                           dmaRequest;
@@ -237,28 +232,11 @@ logic                           DMA_GPU_readEna;
 logic  [31:0]                   DMA_GPU_write;
 logic  [31:0]                   DMA_GPU_read;
 
-logic                           mdec_dmaWriteRequest;
-logic                           mdec_dmaReadRequest;
-logic                           DMA_MDEC_writeEna;
-logic                           DMA_MDEC_readEna;
-logic  [31:0]                   DMA_MDEC_write;
-logic  [31:0]                   DMA_MDEC_read;
-
-logic                           spu_dmaRequest;
-logic                           DMA_SPU_readEna;
-logic  [15:0]                   DMA_SPU_read;
-logic                           DMA_SPU_writeEna;
-logic  [15:0]                   DMA_SPU_write;
-
 // gpu timers
 logic                           vblank_tmr;
 logic                           hblank_tmr;
 logic                           dotclock;
 
-// spu
-logic                           spu_tick;
-logic  [15:0]                   cd_left;
-logic  [15:0]                   cd_right;
 
 // ddr3 arbiter
 
@@ -272,6 +250,7 @@ logic  [7:0]                    vram_BE;
 logic                           vram_WE;
 logic                           vram_RD;
 
+
 typedef enum {
     ARBITERIDLE,
     WAITGPUPAUSED,
@@ -281,37 +260,37 @@ typedef enum {
 
 tddr3State                      ddr3state;
 logic                           arbiter_active;
-
+/*
 logic                           memDDR3card1_acknext;
 logic                           memDDR3card2_acknext;
 logic                           memHPScard1_acknext;
 logic                           memHPScard2_acknext;
 logic                           memSPU_acknext;
-
+*/
 logic  [7:0]                    arbiter_BURSTCNT;
 logic  [27:0]                   arbiter_ADDR;
 logic  [63:0]                   arbiter_DIN;
 logic  [7:0]                    arbiter_BE;
 logic                           arbiter_WE;
 logic                           arbiter_RD;
-
-logic                           memDDR3card1_request = '0;
+/*
+logic                           memDDR3card1_request;
 logic                           memDDR3card1_ack;
-logic  [7:0]                    memDDR3card1_BURSTCNT = '0;
-logic  [19:0]                   memDDR3card1_ADDR = '0;
-logic  [63:0]                   memDDR3card1_DIN = '0;
-logic  [7:0]                    memDDR3card1_BE = '0;
-logic                           memDDR3card1_WE = '0;
-logic                           memDDR3card1_RD = '0;
+logic  [7:0]                    memDDR3card1_BURSTCNT;
+logic  [19:0]                   memDDR3card1_ADDR;
+logic  [63:0]                   memDDR3card1_DIN;
+logic  [7:0]                    memDDR3card1_BE;
+logic                           memDDR3card1_WE;
+logic                           memDDR3card1_RD;
 
-logic                           memDDR3card2_request = '0;
+logic                           memDDR3card2_request;
 logic                           memDDR3card2_ack;
-logic  [7:0]                    memDDR3card2_BURSTCNT = '0;
-logic  [19:0]                   memDDR3card2_ADDR = '0;
-logic  [63:0]                   memDDR3card2_DIN = '0;
-logic  [7:0]                    memDDR3card2_BE = '0;
-logic                           memDDR3card2_WE = '0;
-logic                           memDDR3card2_RD = '0;
+logic  [7:0]                    memDDR3card2_BURSTCNT;
+logic  [19:0]                   memDDR3card2_ADDR;
+logic  [63:0]                   memDDR3card2_DIN;
+logic  [7:0]                    memDDR3card2_BE;
+logic                           memDDR3card2_WE;
+logic                           memDDR3card2_RD;
 
 logic                           memSPU_request;
 logic                           memSPU_ack;
@@ -322,24 +301,24 @@ logic  [7:0]                    memSPU_BE;
 logic                           memSPU_WE;
 logic                           memSPU_RD;
 
-logic                           memHPScard1_request = '0;
+logic                           memHPScard1_request;
 logic                           memHPScard1_ack;
-logic  [7:0]                    memHPScard1_BURSTCNT = '0;
-logic  [19:0]                   memHPScard1_ADDR = '0;
-logic  [63:0]                   memHPScard1_DIN = '0;
-logic  [7:0]                    memHPScard1_BE = '0;
-logic                           memHPScard1_WE = '0;
-logic                           memHPScard1_RD = '0;
+logic  [7:0]                    memHPScard1_BURSTCNT;
+logic  [19:0]                   memHPScard1_ADDR;
+logic  [63:0]                   memHPScard1_DIN;
+logic  [7:0]                    memHPScard1_BE;
+logic                           memHPScard1_WE;
+logic                           memHPScard1_RD;
 
-logic                           memHPScard2_request = '0;
+logic                           memHPScard2_request;
 logic                           memHPScard2_ack;
-logic  [7:0]                    memHPScard2_BURSTCNT = '0;
-logic  [19:0]                   memHPScard2_ADDR = '0;
-logic  [63:0]                   memHPScard2_DIN = '0;
-logic  [7:0]                    memHPScard2_BE = '0;
-logic                           memHPScard2_WE = '0;
-logic                           memHPScard2_RD = '0;
-
+logic  [7:0]                    memHPScard2_BURSTCNT;
+logic  [19:0]                   memHPScard2_ADDR;
+logic  [63:0]                   memHPScard2_DIN;
+logic  [7:0]                    memHPScard2_BE;
+logic                           memHPScard2_WE;
+logic                           memHPScard2_RD;
+*/
 
 // Reset
 always_ff @(posedge clk1x) begin
@@ -397,10 +376,9 @@ logic SS_idle_gpu;
 logic SS_idle_dma;
 logic SS_idle_irq;
 logic SS_idle_gte;
-logic SS_idle_spu;
 logic dmaOn;
-assign SS_idle = SS_idle_gpu && /* SS_Idle_mdec && SS_Idle_cd && */ SS_idle_spu && /* SS_idle_pad && */ SS_idle_irq && SS_idle_cpu && SS_idle_gte && SS_idle_dma  ;
-assign Pause_Idle = SS_idle_gpu && /* SS_Idle_mdec && Pause_idle_cd && */ SS_idle_spu && /* SS_idle_pad && */ SS_idle_irq && SS_idle_cpu && SS_idle_gte && SS_idle_dma  ;
+assign SS_idle = SS_idle_gpu && /* SS_Idle_mdec && SS_Idle_cd && SS_idle_spu && SS_idle_pad && */ SS_idle_irq && SS_idle_cpu && SS_idle_gte && SS_idle_dma  ;
+assign Pause_Idle = SS_idle_gpu && /* SS_Idle_mdec && Pause_idle_cd && SS_idle_spu && SS_idle_pad && */ SS_idle_irq && SS_idle_cpu && SS_idle_gte && SS_idle_dma  ;
 assign canDMA = memMuxIdle;
 assign isPaused = pausing;
 always_ff @(posedge clk1x) begin
@@ -558,6 +536,12 @@ cpu icpu(
     .debug_firstGTE    ('0)
 );
 
+`ifdef DISABLE_GTE
+assign gte_readData = 1'b0;
+assign SS_idle_gte  = 1'b1;
+assign gte_busy = 1'b0;
+
+`else
 gte u_gte(
     .clk1x             ( clk1x      ),
     .clk2x             ( clk2x      ),
@@ -589,6 +573,7 @@ gte u_gte(
 
     .debug_firstGTE    (            )
 );
+`endif
 
 memorymux imemorymux
 (
@@ -791,12 +776,12 @@ dma idma
     .DMA_GPU_write        ( DMA_GPU_write),
     .DMA_GPU_read         ( DMA_GPU_read ),
 
-    .mdec_dmaWriteRequest ( mdec_dmaWriteRequest ),
-    .mdec_dmaReadRequest  ( mdec_dmaReadRequest ),
-    .DMA_MDEC_writeEna    ( DMA_MDEC_writeEna ),
-    .DMA_MDEC_readEna     ( DMA_MDEC_readEna ),
-    .DMA_MDEC_write       ( DMA_MDEC_write ),
-    .DMA_MDEC_read        ( DMA_MDEC_read ),
+    .mdec_dmaWriteRequest ( '0 ),
+    .mdec_dmaReadRequest  ( '0 ),
+    .DMA_MDEC_writeEna    ( ),
+    .DMA_MDEC_readEna     ( ),
+    .DMA_MDEC_write       ( ),
+    .DMA_MDEC_read        ( '0 ),
 
     .cd_memctrl           ( cd_memctrl),
     .com0_delay           ( com0_delay),
@@ -806,11 +791,11 @@ dma idma
     .spu_timing_on        ( dma_spu_timing_on),
     .spu_timing_value     ( dma_spu_timing_value),
 
-    .spu_dmaRequest       ( spu_dmaRequest  ),
-    .DMA_SPU_writeEna     ( DMA_SPU_writeEna ),
-    .DMA_SPU_readEna      ( DMA_SPU_readEna ),
-    .DMA_SPU_write        ( DMA_SPU_write),
-    .DMA_SPU_read         ( DMA_SPU_read   ),
+    .spu_dmaRequest       ( '0 ),
+    .DMA_SPU_writeEna     ( ),
+    .DMA_SPU_readEna      ( ),
+    .DMA_SPU_write        ( ),
+    .DMA_SPU_read         ( '0 ),
 
     .bus_addr             ( bus_dma_addr ),
     .bus_dataWrite        ( bus_dma_dataWrite ),
@@ -1156,133 +1141,28 @@ gpu u_gpu
    .SS_Idle              ( SS_idle_gpu )
 );
 
-spu ispu
+
+simple_gpio isimple_gpio
 (
-    .clk1x                ( clk1x),
-    .clk2x                ( clk2x),
-    .clk2xIndex           ( clk2xIndex),
-    .ce                   ( ce),
-    .reset                ( reset_intern),
-
-    .SPUon                ( 1'b1 ),
-    .SPUIRQTrigger        ( 1'b0 ),
-    .useSDRAM             ( 1'b0 ),
-    .REPRODUCIBLESPUIRQ   ( 1'b0 ),
-    .REPRODUCIBLESPUDMA   ( 1'b0 ),
-    .REVERBOFF            ( 1'b0 ),
-
-    .cpuPaused            ( cpuPaused),
-
-    .spu_tick             ( spu_tick),
-    .cd_left              ( cd_left ),
-    .cd_right             ( cd_right ),
-
-    .irqOut               ( irq_SPU ),
-
-    .sound_timeout        ( ),
-
-    .sound_out_left       ( sound_out_left ), //
-    .sound_out_right      ( sound_out_right ), //
-
-    .bus_addr             ( bus_spu_addr),
-    .bus_dataWrite        ( bus_spu_dataWrite),
-    .bus_read             ( bus_spu_read),
-    .bus_write            ( bus_spu_write),
-    .bus_dataRead         ( bus_spu_dataRead),
-
-    .spu_dmaRequest       ( spu_dmaRequest),
-    .dma_read             ( DMA_SPU_readEna),
-    .dma_readdata         ( DMA_SPU_read),
-    .dma_write            ( DMA_SPU_writeEna),
-    .dma_writedata        ( DMA_SPU_write),
-
-    .sdram_dataWrite      (  ),
-    .sdram_dataRead       ( '0 ),
-    .sdram_Adr            (  ),
-    .sdram_be             (  ),
-    .sdram_rnw            (  ),
-    .sdram_ena            (  ),
-    .sdram_done           ( '0 ),
-
-    .mem_request          ( memSPU_request),
-    .mem_BURSTCNT         ( memSPU_BURSTCNT),
-    .mem_ADDR             ( memSPU_ADDR),
-    .mem_DIN              ( memSPU_DIN),
-    .mem_BE               ( memSPU_BE),
-    .mem_WE               ( memSPU_WE),
-    .mem_RD               ( memSPU_RD),
-    .mem_ack              ( memSPU_ack),
-    .mem_DOUT             ( ddr3_DOUT),
-    .mem_DOUT_READY       ( ddr3_DOUT_READY),
-
-    .SS_reset             ( SS_reset),
-    .loading_savestate    ( '0 ),
-    .SS_DataWrite         ( '0 ),
-    .SS_Adr               ( '0 ),
-    .SS_wren              ( '0 ),
-    .SS_rden              ( '0 ),
-    .SS_DataRead          (    ),
-    .SS_idle              ( SS_idle_spu),
-
-    .SS_RAM_dataWrite     ( '0 ),
-    .SS_RAM_Adr           ( '0 ),
-    .SS_RAM_request       ( '0 ),
-    .SS_RAM_rnw           ( '0 ),
-    .SS_RAM_dataRead      (    ),
-    .SS_RAM_done          (    )
+    .clk1x( clk1x ),
+    .ce( ce ),
+    .reset( reset_intern ),
+    .bus_gpio_addr( bus_mdec_addr ),
+    .bus_gpio_dataWrite( bus_mdec_dataWrite ),
+    .bus_gpio_read( bus_mdec_read ),
+    .bus_gpio_write( bus_mdec_write ),
+    .bus_gpio_dataRead( bus_mdec_dataRead ),
+    .gpio_out(  ),
+    .gpio_in( 8'h00 ),
+    .gpio_tris(  )
 );
-
-assign sound_tick = spu_tick;
-
-
-// Sorry no more simple gpio. Now we have MDEC attached!
-
-mdec imdec
-(
-    .clk1x                ( clk1x ),
-    .clk2x                ( clk2x ),
-    .clk2xIndex           ( clk2xIndex ),
-    .ce                   ( ce ),
-    .reset                ( reset_intern ),
-
-    .bus_addr             ( bus_mdec_addr ),
-    .bus_dataWrite        ( bus_mdec_dataWrite ),
-    .bus_read             ( bus_mdec_read ),
-    .bus_write            ( bus_mdec_write ),
-    .bus_dataRead         ( bus_mdec_dataRead ),
-
-    .dmaWriteRequest      ( mdec_dmaWriteRequest ),
-    .dmaReadRequest       ( mdec_dmaReadRequest ),
-    .dma_write            ( DMA_MDEC_writeEna ),
-    .dma_writedata        ( DMA_MDEC_write ),
-    .dma_read             ( DMA_MDEC_readEna ),
-    .dma_readdata         ( DMA_MDEC_read ),
-
-    .SS_reset             ( SS_reset ),
-    .SS_DataWrite         ( '0 ),
-    .SS_Adr               ( '0 ),
-    .SS_wren              ( '0 ),
-    .SS_rden              ( '0 ),
-    .SS_DataRead          (  ),
-    .SS_Idle              ( SS_Idle_mdec )
-);
-// simple_gpio isimple_gpio
-// (
-//     .clk1x( clk1x ),
-//     .ce( ce ),
-//     .reset( reset_intern ),
-//     .bus_gpio_addr( bus_mdec_addr ),
-//     .bus_gpio_dataWrite( bus_mdec_dataWrite ),
-//     .bus_gpio_read( bus_mdec_read ),
-//     .bus_gpio_write( bus_mdec_write ),
-//     .bus_gpio_dataRead( bus_mdec_dataRead ),
-//     .gpio_out( gpio_out ),
-//     .gpio_in( gpio_in ),
-//     .gpio_tris( gpio_tris )
-// );
 
 // DDR3 arbiter
+assign arbiter_active = '0;
+assign vram_pause = '0;
+assign ddr3state = ARBITERIDLE;
 
+/*
 always_ff @(posedge clk2x)
 begin
     memDDR3card1_ack    <= 1'b0;
@@ -1315,7 +1195,7 @@ begin
             end
         end
         WAITGPUPAUSED: begin
-            if (vram_paused) begin
+            if (vram_paused && (!ddr3_savestate)) begin
                 ddr3state      <= REQUEST;
                 arbiter_active <= 1'b1;
                 if (memDDR3card1_request) begin
@@ -1362,7 +1242,7 @@ begin
             end
         end
         REQUEST: begin
-            if (!ddr3_BUSY) begin
+            if (ddr3_BUSY = '0') begin
                 ddr3state  <= WAITDONE;
                 arbiter_WE <= 1'b0;
                 arbiter_RD <= 1'b0;
@@ -1389,11 +1269,14 @@ begin
         endcase
     end
 end
+*/
 
-// assign memDDR3card1_request = '0;
-// assign memDDR3card2_request = '0;
-// assign memHPScard1_request = '0;
-// assign memHPScard2_request = '0;
+assign arbiter_BURSTCNT = '0;
+assign arbiter_ADDR     = '0;
+assign arbiter_DIN      = '0;
+assign arbiter_BE       = '0;
+assign arbiter_WE       = '0;
+assign arbiter_RD       = '0;
 
 assign ddr3_BURSTCNT = arbiter_active ? arbiter_BURSTCNT :  vram_BURSTCNT;
 assign ddr3_ADDR     = arbiter_active ? arbiter_ADDR     :  vram_ADDR;

@@ -26,6 +26,7 @@ localparam logic [7:0] START_FRAME      = 8'hAA;
 localparam logic [7:0] CMD_RESET_MCU    = 8'h11;
 localparam logic [7:0] CMD_LOAD_MEM     = 8'h12;
 localparam logic [7:0] CMD_ENABLE_ADC   = 8'h13;
+localparam logic [7:0] CMD_READ_MEM     = 8'h92;
 localparam logic [7:0] CMD_ADC_DATA     = 8'h93;
 
 typedef enum logic [2:0] {
@@ -344,38 +345,3 @@ end
 
 endmodule
 
-/*
-// now included as separate file
-module cdc_pulse
-(
-    input  logic        rstn_i,
-    input  logic        clk_src_i,
-    input  logic        clk_dest_i,
-    input  logic        pulse_src_i,
-    output logic        pulse_dest_o
-);
-
-logic src_toggle;
-logic [2:0] dest_toggle;
-
-always_ff @(posedge clk_src_i) begin
-    if(!rstn_i) begin
-        src_toggle <= 0;
-    end else begin
-        if(pulse_src_i)
-            src_toggle <= ~src_toggle;
-    end
-end
-
-always_ff @(posedge clk_dest_i) begin
-    if(!rstn_i) begin
-        dest_toggle <= 3'b000;
-    end else begin
-        dest_toggle <= {dest_toggle[1:0], src_toggle};
-    end
-end
-
-assign pulse_dest_o = dest_toggle[2] ^ dest_toggle[1];
-
-endmodule
-*/

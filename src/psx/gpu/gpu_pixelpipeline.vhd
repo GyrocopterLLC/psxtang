@@ -1,6 +1,7 @@
 library IEEE;
 use IEEE.std_logic_1164.all;
 use IEEE.numeric_std.all;
+use STD.textio.all;
 
 library mem;
 use work.pGPU.all;
@@ -120,6 +121,8 @@ architecture arch of gpu_pixelpipeline is
    signal CLUTaddrA           : unsigned(5 downto 0) := (others => '0');
    signal CLUTwrenA           : std_logic;
    signal CLUTaddrB           : t_filterarray_b8;
+   signal CLUTaddrB_held      : t_filterarray_b8 := (others => (others => '0')); -- last address read while not stalled
+   signal CLUTaddrB_ram       : t_filterarray_b8;
    signal CLUTDataB           : t_filterarray_b16;
 
    signal clearCacheBuffer    : std_logic := '0';
@@ -422,6 +425,25 @@ begin
                             cache_q_b(i)(47 downto 32) when (stage1_u_mux(i) = "10") else
                             cache_q_b(i)(63 downto 48);
 
+      -- The CLUT output must hold while the pipeline is stalled. This used to be done with
+      -- ceb => not pipeline_stall, but Gowin splits this 64 bit write / 16 bit read RAM over
+      -- two block RAMs, enables only the half addressed by CLUTaddrB(1), and picks the output
+      -- with a register of CLUTaddrB(1) that has no clock enable. During a stall the block RAM
+      -- outputs held while the select followed the address, so a changed bit 1 showed the
+      -- other half's stale entry (wrong colors at the last texel of each cache word in 4/8 bit
+      -- modes). Now the RAM reads every cycle and the address itself is held during a stall,
+      -- which gives the same output with nothing left for synthesis to drop.
+      process (clk2x)
+      begin
+         if rising_edge(clk2x) then
+            if (pipeline_stall = '0') then
+               CLUTaddrB_held(i) <= CLUTaddrB(i);
+            end if;
+         end if;
+      end process;
+
+      CLUTaddrB_ram(i) <= CLUTaddrB(i) when (pipeline_stall = '0') else CLUTaddrB_held(i);
+
       -- iCLUTram: entity work.dpram_dif_gpu_pixelpipeline_64x64_to_16x256
       iCLUTram: entity mem.dpram_dif
          generic map
@@ -439,8 +461,8 @@ begin
          cea            => CLUTwrenA,
 
          clkb           => clk2x,
-         ceb            => (not pipeline_stall),
-         adb            => CLUTaddrB(i),
+         ceb            => '1',
+         adb            => CLUTaddrB_ram(i),
          dout           => CLUTDataB(i),
 
          -- unused ports
@@ -1001,5 +1023,79 @@ begin
    pixelAddr   <= stage6_y & stage6_x & '0';
    pixelWrite  <= stage6_valid;
 
+-- synthesis translate_off
+
+goutput : if 1 = 1 generate
+   signal pixelPipelineCollideCount     : integer := 0;
+begin
+
+   -- Texture cache read/write collisions: port A filling the address port B reads at the same edge.
+   -- Resuming on the clock edge sees the values from before that edge's register updates, so each
+   -- check uses the same cache_wren_a / cache_address_a / cache_address_b the RAM used at this edge.
+   process
+      type t_wdata is array(0 to 3) of std_logic_vector(63 downto 0);
+      file outfile        : text;
+      variable f_status   : FILE_OPEN_STATUS;
+      variable line_out   : line;
+      variable count      : integer := 0;
+      variable collided   : std_logic_vector(0 to 3) := (others => '0'); -- collision at the previous edge
+      variable coll_wdata : t_wdata;                                        -- data written at that edge
+   begin
+
+      file_open(f_status, outfile, "debug_gpupipeline_addrcollision.txt", write_mode);
+      file_close(outfile);
+
+      file_open(f_status, outfile, "debug_gpupipeline_addrcollision.txt", append_mode);
+
+      while (true) loop
+
+         wait until rising_edge(clk2x);
+
+         -- follow up on last edge's collisions: cache_q_b now holds what the collision read returned,
+         -- and pipeline_stall = '0' means the pipeline advanced and used it this cycle
+         for i in 0 to 3 loop
+            if (collided(i) = '1') then
+               write(line_out, string'("   -> cache "));
+               write(line_out, to_string(i));
+               write(line_out, string'(" read "));
+               write(line_out, to_hstring(cache_q_b(i)));
+               write(line_out, string'(" written "));
+               write(line_out, to_hstring(coll_wdata(i)));
+               if (pipeline_stall = '0') then
+                  write(line_out, string'(" USED (pipeline advanced)"));
+               else
+                  write(line_out, string'(" not used (still stalled)"));
+               end if;
+               writeline(outfile, line_out);
+            end if;
+         end loop;
+
+         for i in 0 to 3 loop
+            collided(i) := '0';
+            if (cache_wren_a = '1' and cache_address_a = cache_address_b(i)) then
+               count         := count + 1;
+               collided(i)   := '1';
+               coll_wdata(i) := vram_DOUT;
+               write(line_out, time'image(now));
+               write(line_out, string'(" Read/Write Address Collision #"));
+               write(line_out, to_string(count));
+               write(line_out, string'(": addr "));
+               write(line_out, to_hstring(cache_address_a));
+               write(line_out, string'(" in cache "));
+               write(line_out, to_string(i));
+               write(line_out, string'(", pipeline_stall "));
+               write(line_out, to_string(pipeline_stall));
+               writeline(outfile, line_out);
+            end if;
+         end loop;
+         pixelPipelineCollideCount <= count;
+
+      end loop;
+
+   end process;
+
+end generate goutput;
+
+-- synthesis translate_on
 
 end architecture;

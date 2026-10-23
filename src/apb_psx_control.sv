@@ -78,7 +78,7 @@ end
 
 always_ff @(posedge APB_PCLK or negedge APB_PRSTN) begin
     if (~APB_PRSTN) begin
-        r_control <= 0;
+        r_control <= 32'h03; // initial reset and pause
         r_initial_pc <= 0;
         r_initial_gp <= 0;
         r_load_addr <= 0;
