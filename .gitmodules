@@ -1,0 +1,3 @@
+[submodule "software/tinyusb"]
+	path = software/tinyusb
+	url = https://github.com/hathach/tinyusb

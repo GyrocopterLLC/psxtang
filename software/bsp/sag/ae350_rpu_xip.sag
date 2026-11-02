@@ -1,0 +1,22 @@
+
+USER_SECTIONS .vector_table
+
+EXEC 0x80000000 						; Flash base
+{
+	FLASH 0x80000000
+	{
+		* ( +ISR , +RO )
+	}
+}
+
+DATA +0 ALIGN 32
+{
+	RAM 0xA0200000						; DLM base
+	{
+		LOADADDR NEXT __data_lmastart
+		ADDR NEXT __data_start
+		* ( .vector_table )
+		* ( +RW , +ZI )
+		STACK = 0xA0208000				; DLM stack
+	}
+}
