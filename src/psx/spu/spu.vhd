@@ -365,7 +365,7 @@ architecture arch of spu is
    signal step           : unsigned(15 downto 0);
    signal volumeSetting  : unsigned(15 downto 0);
    signal volumeSettingR : unsigned(15 downto 0);
-   signal adsrSetting    : unsigned(31 downto 0);
+   signal adsrSetting    : unsigned(31 downto 0) := (others => '0');
    signal adsrVolume     : signed(15 downto 0);
    signal adsrVolumeNew  : signed(15 downto 0);
 
@@ -406,7 +406,7 @@ architecture arch of spu is
 
    signal adsr_dec      : std_logic_vector(0 to 4);
    signal adsr_exp      : std_logic_vector(0 to 4);
-   signal adsr_rate     : tadsr_rate;
+   signal adsr_rate     : tadsr_rate := (others => (others => '0'));
    signal adsr_ticks    : tadsr_ticks;
    signal adsr_step     : tadsr_steps;
    signal adsr_target   : tadsr_target;

@@ -35,17 +35,19 @@ create_generated_clock -name ddr_intf_clk -source [get_pins {u_Gowin_PLL_DDR3/u_
 create_generated_clock -name psx_clkvid -source [get_ports {CLK}] -master_clock sysclk -divide_by 40 -multiply_by 43 [get_pins {u_pll_clkvid/u_pll/PLL_inst/CLKOUT0}]
 create_generated_clock -name clkhdmi -source [get_ports {CLK}] -master_clock sysclk -divide_by 200 -multiply_by 297 [get_pins {u_pll_hdmi/u_pll/PLL_inst/CLKOUT0}]
 create_generated_clock -name clkhdmix5 -source [get_ports {CLK}] -master_clock sysclk -divide_by 40 -multiply_by 297 [get_pins {u_pll_hdmi/u_pll/PLL_inst/CLKOUT1}]
+// USB host PHY clock: 50 MHz * 24 / 25 = 48 MHz
+create_generated_clock -name usb_clk -source [get_ports {CLK}] -master_clock sysclk -divide_by 25 -multiply_by 24 [get_pins {u_pll_usb/u_pll/PLL_inst/CLKOUT0}]
 set_clock_uncertainty 0.3 -setup -to [get_clocks {psx_clk1x psx_clk2x psx_clk3x}]
 
 // For GAO builds only
-// create_clock -name gao_tck -period 50 -waveform {0 25} [get_ports {tck_pad_i}]
+create_clock -name gao_tck -period 50 -waveform {0 25} [get_ports {tck_pad_i}]
 
 // Remove final clock group if not performing a GAO build
 
 
 // Remove ddr_clk and apb_clk, they are same as ahb_clk now
 //set_clock_groups -asynchronous -group [get_clocks {sysclk}] -group [get_clocks {ddr_clk ahb_clk apb_clk}] -group [get_clocks {core_clk}] -group [get_clocks {rtc_clk}] -group [get_clocks {ddr_init_clk}] -group [get_clocks {ddr_mem_clk}] -group [get_clocks {ddr_intf_clk}] -group [get_clocks {psx_clk1x psx_clk2x psx_clk3x}] -group [get_clocks {psx_clkvid}] -group [get_clocks {clkhdmi}] -group [get_clocks {clkhdmix5}] -group [get_clocks {gao_tck}]
-set_clock_groups -asynchronous -group [get_clocks {sysclk}] -group [get_clocks {ahb_clk}] -group [get_clocks {core_clk}] -group [get_clocks {rtc_clk}] -group [get_clocks {ddr_init_clk}] -group [get_clocks {ddr_mem_clk}] -group [get_clocks {ddr_intf_clk}] -group [get_clocks {psx_clk1x psx_clk2x psx_clk3x sdram_clk}] -group [get_clocks {psx_clkvid}] -group [get_clocks {clkhdmi}] -group [get_clocks {clkhdmix5}] // -group [get_clocks {gao_tck}]
+set_clock_groups -asynchronous -group [get_clocks {sysclk}] -group [get_clocks {ahb_clk}] -group [get_clocks {core_clk}] -group [get_clocks {rtc_clk}] -group [get_clocks {ddr_init_clk}] -group [get_clocks {ddr_mem_clk}] -group [get_clocks {ddr_intf_clk}] -group [get_clocks {psx_clk1x psx_clk2x psx_clk3x sdram_clk}] -group [get_clocks {psx_clkvid}] -group [get_clocks {clkhdmi}] -group [get_clocks {clkhdmix5}] -group [get_clocks {usb_clk}] -group [get_clocks {gao_tck}]
 
 //set_clock_groups -asynchronous -group [get_clocks {sysclk}] -group [get_clocks {ddr_clk ahb_clk apb_clk}] -group [get_clocks {core_clk}] -group [get_clocks {rtc_clk}] -group [get_clocks {ddr_init_clk}] -group [get_clocks {ddr_mem_clk}] -group [get_clocks {ddr_intf_clk}] -group [get_clocks {psx_clk1x}] -group [get_clocks {psx_clk2x}] -group [get_clocks {psx_clk3x}] -group [get_clocks {psx_clkvid}] -group [get_clocks {clkhdmi}] -group [get_clocks {clkhdmix5}]
 //set_output_delay -clock psx_clk3x 2 -rise [get_ports {SDRAM_DQ[15] SDRAM_DQ[14] SDRAM_DQ[13] SDRAM_DQ[12] SDRAM_DQ[11] SDRAM_DQ[10] SDRAM_DQ[9] SDRAM_DQ[8] SDRAM_DQ[7] SDRAM_DQ[6] SDRAM_DQ[5] SDRAM_DQ[4] SDRAM_DQ[3] SDRAM_DQ[2] SDRAM_DQ[1] SDRAM_DQ[0]}]

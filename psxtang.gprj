@@ -21,6 +21,8 @@
         <File path="src/Gowin_PLL_PSX/Gowin_PLL_PSX_mod.v" type="file.verilog" enable="0"/>
         <File path="src/Gowin_PLL_PSX/pll_clkvid.v" type="file.verilog" enable="1"/>
         <File path="src/Gowin_PLL_PSX/pll_clkvid_mod.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_USB/pll_usb.v" type="file.verilog" enable="1"/>
+        <File path="src/Gowin_PLL_USB/pll_usb_mod.v" type="file.verilog" enable="1"/>
         <File path="src/Sine_1kHz_16b_32ksps.sv" type="file.verilog" enable="0"/>
         <File path="src/adc_control.sv" type="file.verilog" enable="1"/>
         <File path="src/ahb2wb_pipelined.sv" type="file.verilog" enable="1"/>
@@ -82,20 +84,28 @@
         <File path="src/uart_loader.sv" type="file.verilog" enable="0"/>
         <File path="src/uart_loader_adc.sv" type="file.verilog" enable="0"/>
         <File path="src/uart_loader_adc_dual.sv" type="file.verilog" enable="1"/>
+        <File path="src/usb_host_wb.sv" type="file.verilog" enable="1"/>
+        <File path="src/usb_softphy.v" type="file.verilog" enable="1"/>
         <File path="src/cdc_fifo.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/gowin_multalu/gowin_multalu_gte.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/RamMLAB.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/psx/SyncFifo.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/psx/SyncFifoFallThrough.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/psx/SyncFifoFallThroughMLAB.vhd" type="file.vhdl" enable="1" library="mem"/>
+        <File path="src/psx/cd_top.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/cd_xa.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/cd_xa_zigzag.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/cpu.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/cpu_calcResult_dsp.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/datacache.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/divider.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dma.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_dif.vhd" type="file.vhdl" enable="1" library="mem"/>
-        <File path="src/psx/dpram_mdec_11x64.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/dpram_joypad.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/dpram_mdec_11x64.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/dpram_memcard.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_same.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/exp2.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/export.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gpu/divider.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gpu/dpram_dif.vhd" type="file.vhdl" enable="1"/>
@@ -120,15 +130,22 @@
         <File path="src/psx/gpu/mul9s.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gpu/pGPU.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gte/gte_UNRDivide.vhd" type="file.vhdl" enable="1"/>
-        <File path="src/psx/gte/gte_clk1x.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_clk1x.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/gte/gte_dup_mac.vhd" type="file.vhdl" enable="0"/>
-        <File path="src/psx/gte/gte_mac0.vhd" type="file.vhdl" enable="0"/>
-        <File path="src/psx/gte/gte_mac0_clk1x.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_mac0.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_mac0_clk1x.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/gte/gte_mac123_dsp.vhd" type="file.vhdl" enable="0"/>
-        <File path="src/psx/gte/gte_mac123_dsp_clk1x.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_mac123_dsp_clk1x.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/gte/gte_mac123s.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/gte_small.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gte/pGTE.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/gte/pGTEs.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/irq.vhd" type="file.vhdl" enable="1"/>
-        <File path="src/psx/mdec.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/joypad.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/joypad_mem.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/joypad_pad.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/mdec.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/memcard.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/memctrl.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/memorymux.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/pJoypad.vhd" type="file.vhdl" enable="1"/>
@@ -137,20 +154,24 @@
         <File path="src/psx/psx_top_wspu.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/savestate_stub.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/savestates.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/sio.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/spu/spram.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/psx/spu/spu.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/spu/spu_gauss.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/spu/spu_ram.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/statemanager.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/timer.vhd" type="file.vhdl" enable="1"/>
         <File path="src/simple_gpio.vhd" type="file.vhdl" enable="0"/>
         <File path="src/mem_load_testing.cst" type="file.cst" enable="1"/>
         <File path="src/mem_load_testing.sdc" type="file.sdc" enable="1"/>
-        <File path="src/cpu_startup.rao" type="file.gao" enable="0"/>
+        <File path="src/cpu_startup.rao" type="file.gao" enable="1"/>
+        <File path="src/cpu_startup_and_rams.rao" type="file.gao" enable="0"/>
         <File path="src/ddr3_inspection.rao" type="file.gao" enable="0"/>
         <File path="src/gpu_inspection.rao" type="file.gao" enable="0"/>
         <File path="src/help_me_claude.rao" type="file.gao" enable="0"/>
         <File path="src/mem_load_testing.rao" type="file.gao" enable="0"/>
         <File path="src/sd_ahb_wb.rao" type="file.gao" enable="0"/>
         <File path="src/sdram-test.rao" type="file.gao" enable="0"/>
+        <File path="src/usb_test.rao" type="file.gao" enable="0"/>
     </FileList>
 </Project>

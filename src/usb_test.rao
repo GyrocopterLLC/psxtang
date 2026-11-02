@@ -1,0 +1,97 @@
+<?xml version="1" encoding="UTF-8"?>
+<GAO_CONFIG>
+    <Version>3.0</Version>
+    <Mode>Standard</Mode>
+    <AoCore index="0" sample_clock="usb_clk" trig_type="0" storage_depth="1024" window_num="1" capture_amount="1024" implementation="0" trigger_pos="16" module_name="top" force_trigger_by_falling_edge="false" capture_init_data_enabled="false">
+        <SignalList>
+            <Signal capture_enable="true">u_usb_host/u_phy/usb_reset_assert_i</Signal>
+            <Bus capture_enable="true" name="u_usb_host/u_phy/utmi_linestate_o[1:0]">
+                <Signal>u_usb_host/u_phy/utmi_linestate_o[1]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_linestate_o[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_usb_host/u_phy/utmi_xcvrselect_i[1:0]">
+                <Signal>u_usb_host/u_phy/utmi_xcvrselect_i[1]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_xcvrselect_i[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_usb_host/u_phy/utmi_op_mode_i[1:0]">
+                <Signal>u_usb_host/u_phy/utmi_op_mode_i[1]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_op_mode_i[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_usb_host/u_phy/utmi_data_in_o[7:0]">
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[7]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[6]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[5]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[4]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[3]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[2]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[1]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_in_o[0]</Signal>
+            </Bus>
+            <Bus capture_enable="true" name="u_usb_host/u_phy/utmi_data_out_i[7:0]">
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[7]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[6]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[5]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[4]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[3]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[2]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[1]</Signal>
+                <Signal>u_usb_host/u_phy/utmi_data_out_i[0]</Signal>
+            </Bus>
+            <Signal capture_enable="true">u_usb_host/u_phy/u_usb_transceiver/usb_phy_tx_dp_i</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/u_usb_transceiver/usb_phy_tx_dn_i</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/u_usb_transceiver/usb_phy_tx_oen_i</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/u_usb_transceiver/usb_phy_rx_dp_o</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/u_usb_transceiver/usb_phy_rx_dn_o</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/rst_i</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/utmi_txvalid_i</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/utmi_txready_o</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/utmi_rxvalid_o</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/utmi_rxactive_o</Signal>
+            <Signal capture_enable="true">u_usb_host/u_phy/utmi_rxerror_o</Signal>
+        </SignalList>
+        <Triggers>
+            <Trigger index="0">
+                <SignalList>
+                    <Signal>u_usb_host/u_phy/usb_reset_assert_i</Signal>
+                </SignalList>
+            </Trigger>
+            <Trigger index="1"/>
+            <Trigger index="2"/>
+            <Trigger index="3"/>
+            <Trigger index="4"/>
+            <Trigger index="5"/>
+            <Trigger index="6"/>
+            <Trigger index="7"/>
+            <Trigger index="8"/>
+            <Trigger index="9"/>
+            <Trigger index="10"/>
+            <Trigger index="11"/>
+            <Trigger index="12"/>
+            <Trigger index="13"/>
+            <Trigger index="14"/>
+            <Trigger index="15"/>
+        </Triggers>
+        <MatchUnits>
+            <MatchUnit index="0" enabled="1" match_type="1" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="R" value1="0" trigger="0"/>
+            <MatchUnit index="1" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="2" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="3" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="4" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="5" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="6" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="7" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="8" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="9" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="10" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="11" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="12" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="13" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="14" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+            <MatchUnit index="15" enabled="0" match_type="0" counter_enable="0" counter_width="2" counter="2" countinuous="0" func="0" value0="" value1=""/>
+        </MatchUnits>
+        <Expressions type="Static">
+            <Expression>M0</Expression>
+        </Expressions>
+    </AoCore>
+    <GAO_ID>1100110101011001</GAO_ID>
+</GAO_CONFIG>

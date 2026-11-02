@@ -1,6 +1,6 @@
 library IEEE;
-use IEEE.std_logic_1164.all;  
-use IEEE.numeric_std.all; 
+use IEEE.std_logic_1164.all;
+use IEEE.numeric_std.all;
 
 library mem;
 
@@ -38,13 +38,14 @@ end entity;
 architecture arch of psx_ddr_adapter_cdc is
     type tPsxAdapterState is (
         IDLE,
-        WRITE,
+        --WRITE,
+        READ_DRAIN,
         READ,
         READ_FLUSH
     );
     type tDdrAdapterState is (
         IDLE,
-        WRITE,
+        --WRITE,
         READ
     );
 -- psx domain signals
@@ -55,8 +56,20 @@ architecture arch of psx_ddr_adapter_cdc is
     signal psx_wr_data              : std_logic_vector(127 downto 0) := (others => '0');
     signal psx_addr                 : std_logic_vector(31 downto 0) := (others => '0');
     signal psx_byte_enable          : std_logic_vector(15 downto 0);
+    signal hold_addr                : std_logic_vector(31 downto 4):= (others => '0');
+    signal hold_valid               : std_logic := '0';
+    signal hold_data                : std_logic_vector(127 downto 0) := (others => '0');
+    signal hold_be                  : std_logic_vector(15 downto 0);
+    signal wfifo_wr                 : std_logic := '0';
+    signal wfifo_data               : std_logic_vector(127 downto 0) := (others => '0');
+    signal wfifo_addr               : std_logic_vector(31 downto 0) := (others => '0');
+    signal wfifo_be                 : std_logic_vector(15 downto 0) := (others => '0');
+    signal wfifo_alfull             : std_logic;
+    signal wfifo_full               : std_logic;
+    signal wfifo_wnum               : unsigned(4 downto 0);
+    signal drain_wait               : integer range 0 to 3 := 0;
 
-    signal first_read_is_odd        : std_logic := '0';
+    signal first_read_is_odd       : std_logic := '0';
     signal next_fifo_pop_is_odd     : std_logic := '0';
     signal burst_count_cmds_out     : unsigned(7 downto 0) := x"00";
     signal burst_count_reads_in     : unsigned(7 downto 0) := x"00";
@@ -68,14 +81,19 @@ architecture arch of psx_ddr_adapter_cdc is
     signal read_fifo_data           : std_logic_vector(127 downto 0);
 
 -- ddr domain signals
+    signal wfifo_data_out           : std_logic_vector(128+32+15 downto 0); -- data, addr, byte enable
+    signal wfifo_empty              : std_logic;
+    signal wfifo_rden               : std_logic := '0';
+    signal wr_slot_free             : std_logic := '0';
 
-    signal ddr_adapter_state        : tDdrAdapterState := IDLE;
+    signal ddr_adapter_state       : tDdrAdapterState := IDLE;
     attribute syn_encoding: string;
     attribute syn_encoding of tPsxAdapterState : type is "onehot";
     attribute syn_encoding of tDdrAdapterState : type is "onehot";
-    signal ddr_wr_en                : std_logic := '0'; -- cdc from psx domain
+    --signal ddr_wr_en                : std_logic := '0'; -- cdc from psx domain
     signal ddr_rd_en                : std_logic := '0'; -- cdc from psx domain
     signal ddr_cmd_complete         : std_logic := '0'; -- cdc to psx domain
+    signal ddr_rd_en_latched        : std_logic := '0';
 
 begin
 
@@ -90,12 +108,12 @@ begin
 --  - assign the correct byte enable for upper or lower 8 bytes based on address bit 4
 --  - and set the corresponding side of the write data
 
-psx_busy_o <= '0' when (psx_adapter_state = IDLE) else '1';
+psx_busy_o <= '0' when ((psx_adapter_state = IDLE) and (wfifo_alfull = '0')) else '1';
 
 process (psx_clk_i, rstn_i) begin
     if(rstn_i = '0') then
         psx_adapter_state <= IDLE;
-        psx_wr_en <= '0';
+        --psx_wr_en <= '0';
         psx_rd_en <= '0';
         psx_addr <= (others => '0');
         psx_wr_data <= (others => '0');
@@ -106,33 +124,82 @@ process (psx_clk_i, rstn_i) begin
         read_fifo_rden <= '0';
         burst_count_cmds_out <= (others => '0');
         burst_count_reads_in <= (others => '0');
+        hold_addr   <= (others => '0');
+        hold_valid  <= '0';
+        hold_data   <= (others => '0');
+        hold_be     <= (others => '0');
+        wfifo_wr    <= '0';
+        wfifo_data  <= (others => '0');
+        wfifo_addr  <= (others => '0');
+        wfifo_be    <= (others => '0');
+        drain_wait  <= 0;
+
     else
         if (rising_edge(psx_clk_i)) then
-            
+
             psx_rd_data_valid_o <= '0';
             read_fifo_rden <= '0';
-            psx_wr_en <= '0';
+            --psx_wr_en <= '0';
             psx_rd_en <= '0';
 
+            wfifo_wr <= '0';
             case (psx_adapter_state) is
                 when IDLE =>
-                    if (psx_wr_en_i = '1') then
-                        if (psx_addr_i(3) = '0') then
-                            -- even address
-                            psx_byte_enable(7 downto 0) <= psx_byte_enable_i;
-                            psx_byte_enable(15 downto 8) <=  (others => '0');
-                            psx_wr_data(63 downto 0) <= psx_wr_data_i;
+                    if (psx_wr_en_i = '1' and psx_busy_o = '0') then
+                        if(hold_valid = '1' and psx_addr_i(31 downto 4) = hold_addr) then
+                            -- new write data is going to the same block as the the most recent write
+                            -- merge / add to the same block
+                            -- don't even push yet, this allows us to add even MORE data in the
+                            -- case where PSX is repeatedly writing to the same address
+                            if(psx_addr_i(3) = '0') then
+                                -- load up the lower half
+                                -- overwrite only where input byte enable is high
+                                -- that allows for repeated writes to the same address when only a few bytes are changing
+                                -- if that byte already was going to be written, well whoops it's getting overwritten
+                                loadlower: for i in 0 to 7 loop
+                                    if(psx_byte_enable_i(i) = '1') then
+                                        hold_data(8*(i+1)-1 downto 8*i) <= psx_wr_data_i(8*(i+1)-1 downto 8*i);
+                                        hold_be(i) <= '1';
+                                    end if;
+                                end loop;
+                            else
+                                loadupper: for i in 0 to 7 loop
+                                    if(psx_byte_enable_i(i) = '1') then
+                                        hold_data(64+(8*(i+1))-1 downto 64+(8*i)) <= psx_wr_data_i(8*(i+1)-1 downto 8*i);
+                                        hold_be(i+8) <= '1';
+                                    end if;
+                                end loop;
+                            end if;
                         else
-                            -- odd address
-                            psx_byte_enable(15 downto 8) <= psx_byte_enable_i;
-                            psx_byte_enable(7 downto 0) <=  (others => '0');
-                            psx_wr_data(127 downto 64) <= psx_wr_data_i;
+                            -- got a new entry, but we need to send the old one (if there is one!) now since this address doesn't match
+                            wfifo_wr <= hold_valid;
+                            wfifo_data <= hold_data;
+                            wfifo_addr <= hold_addr & "0000";
+                            wfifo_be <= hold_be;
+                            hold_valid <= '1';
+                            hold_addr <= psx_addr_i(31 downto 4);
+                            if (psx_addr_i(3) = '0') then
+                                -- even address
+                                hold_be(7 downto 0) <= psx_byte_enable_i;
+                                hold_be(15 downto 8) <=  (others => '0');
+                                hold_data(63 downto 0) <= psx_wr_data_i;
+                            else
+                                -- odd address
+                                hold_be(15 downto 8) <= psx_byte_enable_i;
+                                hold_be(7 downto 0) <=  (others => '0');
+                                hold_data(127 downto 64) <= psx_wr_data_i;
+                            end if;
                         end if;
-                        psx_adapter_state <= WRITE;
-                        psx_addr <= psx_addr_i(31 downto 4) & "0000";
-                        psx_wr_en <= '1';
+                    elsif (hold_valid = '1' and wfifo_full = '0') then
+                        -- we have an old value to send and nothing new coming in, ship it
+                        wfifo_wr <= hold_valid;
+                        wfifo_data <= hold_data;
+                        wfifo_addr <= hold_addr & "0000";
+                        wfifo_be <= hold_be;
+                        hold_valid <= '0';
+                    end if;
 
-                    elsif (psx_rd_en_i = '1') then
+                    if (psx_rd_en_i = '1' and psx_busy_o = '0') then
                         if ((psx_burstcnt_i(0) = '1') or (psx_addr_i(3) = '1')) then
                             -- add an extra read if we have an odd address, odd count, or both
                             burst_count_cmds_out <= unsigned(psx_burstcnt_i)/2 + 1;
@@ -142,16 +209,35 @@ process (psx_clk_i, rstn_i) begin
                         burst_count_reads_in <= unsigned(psx_burstcnt_i);
                         first_read_is_odd <= psx_addr_i(3);
                         next_fifo_pop_is_odd <= '0';
+                        psx_adapter_state <= READ_DRAIN;
+                        drain_wait <= 3;
+                        psx_addr <= psx_addr_i(31 downto 4) & "0000";
+                    end if;
+                --when WRITE =>
+                --    if (psx_cmd_complete = '1') then
+                --        psx_adapter_state <= IDLE;
+                --    end if;
+                when READ_DRAIN =>
+                    -- A read must see every earlier write, so all writes go out to DDR first.
+                    -- Wnum uses a delayed copy of the read pointer, so it can only overestimate:
+                    -- zero means everything was popped. It takes a few clocks to see a new push.
+                    if (hold_valid = '1') then
+                        if (wfifo_full = '0') then
+                            wfifo_wr <= '1';
+                            wfifo_data <= hold_data;
+                            wfifo_addr <= hold_addr & "0000";
+                            wfifo_be <= hold_be;
+                            hold_valid <= '0';
+                        end if;
+                        drain_wait <= 3;
+                    elsif (drain_wait > 0) then
+                        drain_wait <= drain_wait - 1;
+                    elsif (wfifo_wnum = 0) then
                         psx_adapter_state <= READ;
                         read_wait <= '1';
-                        psx_addr <= psx_addr_i(31 downto 4) & "0000";
                         psx_rd_en <= '1';
                     end if;
-                when WRITE =>
-                    if (psx_cmd_complete = '1') then
-                        psx_adapter_state <= IDLE;
-                    end if;
-                when READ => 
+                when READ =>
 
                     -- process read commands out
                     if (read_wait = '1') then
@@ -229,6 +315,13 @@ process (psx_clk_i, rstn_i) begin
 end process;
 
 
+-- a write on the outputs must stay there until the controller takes it
+wr_slot_free <= '1' when (ddr_wr_en_o = '0' or ddr_busy_i = '0') else '0';
+
+-- combinational pop: Q shows the head entry while not empty, and moves on after this pop
+wfifo_rden <= '1' when (ddr_adapter_state = IDLE and wr_slot_free = '1' and wfifo_empty = '0'
+                        and ddr_rd_en = '0' and ddr_rd_en_latched = '0') else '0';
+
 process (ddr_clk_i, rstn_i) begin
     if(rstn_i = '0') then
         ddr_adapter_state <= IDLE;
@@ -238,31 +331,48 @@ process (ddr_clk_i, rstn_i) begin
         ddr_addr_o <= (others => '0');
         ddr_byte_enable_o <= (others => '0');
         ddr_wr_data_o <= (others => '0');
+        ddr_rd_en_latched <= '0';
     else
         if(rising_edge(ddr_clk_i)) then
+
             case (ddr_adapter_state) is
                 when IDLE =>
                     ddr_cmd_complete <= '0';
 
-                    if (ddr_wr_en = '1') then
-                        ddr_addr_o <= psx_addr;
-                        ddr_byte_enable_o <= psx_byte_enable;
-                        ddr_wr_data_o <= psx_wr_data;
-                        ddr_wr_en_o <= '1';
-                        ddr_adapter_state <= WRITE;
-                    elsif (ddr_rd_en = '1') then
-                        ddr_addr_o <= psx_addr;
-                        ddr_rd_en_o <= '1';
-                        ddr_adapter_state <= READ;
+                    -- the read pulse lasts one clock, so remember it if a write is still stalled
+                    if (ddr_rd_en = '1') then
+                        ddr_rd_en_latched <= '1';
                     end if;
 
-                when WRITE =>
-                    ddr_cmd_complete <= '0';
-                    if (ddr_busy_i = '0') then
+                    --if (ddr_wr_en = '1') then
+                    --    ddr_addr_o <= psx_addr;
+                    --    ddr_byte_enable_o <= psx_byte_enable;
+                    --    ddr_wr_data_o <= psx_wr_data;
+                    --    ddr_wr_en_o <= '1';
+                    --    ddr_adapter_state <= WRITE;
+                    if (wr_slot_free = '1') then
                         ddr_wr_en_o <= '0';
-                        ddr_adapter_state <= IDLE;
-                        ddr_cmd_complete <= '1';
+                        if (ddr_rd_en = '1' or ddr_rd_en_latched = '1') then
+                            -- reads wait for the write on the outputs, then go first
+                            ddr_rd_en_latched <= '0';
+                            ddr_addr_o <= psx_addr;
+                            ddr_rd_en_o <= '1';
+                            ddr_adapter_state <= READ;
+                        elsif (wfifo_rden = '1') then
+                            ddr_byte_enable_o <= wfifo_data_out(128+32+15 downto 128+32);
+                            ddr_addr_o <= wfifo_data_out(128+31 downto 128);
+                            ddr_wr_data_o <= wfifo_data_out(127 downto 0);
+                            ddr_wr_en_o <= '1';
+                        end if;
                     end if;
+
+                --when WRITE =>
+                --    ddr_cmd_complete <= '0';
+                --    if (ddr_busy_i = '0') then
+                --        ddr_wr_en_o <= '0';
+                --        ddr_adapter_state <= IDLE;
+                --        ddr_cmd_complete <= '1';
+                --    end if;
 
                 when READ =>
                     ddr_cmd_complete <= '0';
@@ -277,16 +387,16 @@ process (ddr_clk_i, rstn_i) begin
     end if;
 end process;
 
-icdcpulse_rden : entity work.cdc_pulse
-port map (
-    rstn_i      => rstn_i,
-    clk_src_i   => psx_clk_i,
-    clk_dest_i  => ddr_clk_i,
-    pulse_src_i => psx_wr_en,
-    pulse_dest_o => ddr_wr_en
-);
+--icdcpulse_wren : entity work.cdc_pulse
+--port map (
+--    rstn_i      => rstn_i,
+--    clk_src_i   => psx_clk_i,
+--    clk_dest_i  => ddr_clk_i,
+--    pulse_src_i => psx_wr_en,
+--    pulse_dest_o => ddr_wr_en
+--);
 
-icdcpulse_wren : entity work.cdc_pulse
+icdcpulse_rden : entity work.cdc_pulse
 port map (
     rstn_i      => rstn_i,
     clk_src_i   => psx_clk_i,
@@ -324,13 +434,41 @@ port map(
     AlmostEmptyClrTh    => to_unsigned(3, 4),
     AlmostFullSetTh     => to_unsigned(8, 4),
     AlmostFullClrTh     => to_unsigned(7, 4),
-    Wnum                => open, 
+    Wnum                => open,
     Rnum                => open,
     Almost_Empty        => open,
     Almost_Full         => read_fifo_alfull,
     Q                   => read_fifo_data,
     Empty               => read_fifo_empty,
     Full                => open
+);
+
+iwritefifo : entity mem.cdc_fifo
+generic map (
+    RD_D_SIZE           => 128+32+16, -- data, address, byte enable
+    WR_D_SIZE           => 128+32+16,
+    RD_DEPTH            => 16,
+    WR_DEPTH            => 16,
+    BLOCK_SRAM          => false
+)
+port map(
+    Data                => (wfifo_be & wfifo_addr & wfifo_data),
+    WrClk               => psx_clk_i,
+    RdClk               => ddr_clk_i,
+    WrEn                => wfifo_wr,
+    RdEn                => wfifo_rden,
+    Reset               => not rstn_i,
+    AlmostEmptySetTh    => to_unsigned(2, 4),
+    AlmostEmptyClrTh    => to_unsigned(3, 4),
+    AlmostFullSetTh     => to_unsigned(14, 4),
+    AlmostFullClrTh     => to_unsigned(13, 4),
+    Wnum                => wfifo_wnum,
+    Rnum                => open,
+    Almost_Empty        => open,
+    Almost_Full         => wfifo_alfull,
+    Q                   => wfifo_data_out,
+    Empty               => wfifo_empty,
+    Full                => wfifo_full
 );
 
 -- ireadfifo : entity mem.SyncFifoFallThrough

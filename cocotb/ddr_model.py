@@ -182,3 +182,12 @@ class ddr_model:
             length = self.mem.shape[0]
         with open(filename, 'wb') as fil:
             fil.write(self.mem[start_address:start_address+length].tobytes())
+
+    def load_ram(self, filename, start_address = 0):
+        with open(filename, 'rb') as fil:
+            fileContent = fil.read()
+            assert len(fileContent) <= (self.mem.shape[0] + start_address), "Ram file larger than ram size"
+
+            startpos = start_address
+            endpos = start_address + len(fileContent)
+            self.mem[startpos:endpos] = np.frombuffer(fileContent, np.uint8)

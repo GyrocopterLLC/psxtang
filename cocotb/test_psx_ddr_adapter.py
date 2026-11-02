@@ -12,16 +12,16 @@ import numpy as np
 import cv2
 import wave
 
-image_prefix = "test_psx_gte1x_frame"
-soundfile = "test_psx_gte1x.wav"
+image_prefix = "test_psx_frame"
+soundfile = "test_psx.wav"
 
 # input files, relative to this cocotb directory (works from Windows and WSL); override from the environment
 BIOS_FILE = os.environ.get("PSX_BIOS", "../../../../psx/bios/ps-30a.bin")
 RAM_INIT_FILE = os.environ.get("PSX_RAM_INIT", "../../../../fpga/psx_mister/cocotb/cputest/duckstation_ps30a_mem_at_shell.bin")
-EXE_FILE = os.environ.get("PSX_EXE", "../../../../fpga/ps1-devel/examples/graphics/repeat_copy/build/repeat_copy.exe")
+EXE_FILE = os.environ.get("PSX_EXE", "../../../../fpga/ps1-devel/examples/demos/n00bdemo/build/n00bdemo.exe")
 
-SCR_W = 320
-SCR_H = 240
+SCR_W = 640
+SCR_H = 480
 
 def extract_initpc(path):
     with open(path, 'rb') as fil:
@@ -514,6 +514,12 @@ class psx_sdram(sdram_model):
             #             dut._log.info(f"Write data -- {addr:08X}: {wrval:08X} (mask: {mask:02X})")
             #         dut.ram_done.value = 1
 
+def dumpregs(dut, filename):
+    with open(filename,"w") as fil:
+        for i in range(32):
+            fil.write(f"R[{i:02}] = {dut.ipsx.icpu.iregisterfile1.mem[i].value.to_unsigned():08X}\n")
+
+
 @cocotb.test()
 async def test_psx(dut):
 
@@ -746,3 +752,5 @@ async def test_psx(dut):
     ddr3.dump_ram_binary("vramdump.bin",start_address=0, length = 1024*1024)
     cocotb.log.info("saving sound output...")
     ss.savewave()
+    cocotb.log.info("dumping register file...")
+    save_regs("regdump.txt")

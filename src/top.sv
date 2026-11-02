@@ -17,6 +17,16 @@ inout           SD_CMD,
 inout [3:0]     SD_DATA,
 output          SD_CLK,
 
+// USB 1.1 host port (full / low speed, soft PHY)
+inout           USB1_P,
+inout           USB1_N,
+
+inout           USB2_P,
+inout           USB2_N,
+
+//output          USB1_P_CLONE, // R14 - SDRAM1 A2 (Pin 39, last row)
+//output          USB1_N_CLONE, // P14 - SDRAM1 A3 (Pin 40, last row)
+
 // DDR3 Memory
 // output      DDR3_INIT,
 output [2:0]    DDR3_BANK,
@@ -36,11 +46,11 @@ inout [1:0]     DDR3_DQS,
 inout [1:0]     DDR3_DQS_N,
 
 // JTAG
-input           TCK_IN,
-input           TMS_IN,
-input           TRST_IN,
-input           TDI_IN,
-output          TDO_OUT,
+input           TCK_IN, // V20 - SDRAM1_A12 (Pin 19)
+input           TMS_IN, // W21 - SDRAM1 D12 (Pin 14) (next to ground)
+input           TRST_IN,// Y21 - SDRAM1 A11 (Pin 22)
+input           TDI_IN, // W22 - SDRAM1 D13 (Pin 13) (next to +5V)
+output          TDO_OUT,// Y22 - SDRAM1 A9  (Pin 21)
 
 // HDMI video out
 output          tmds_clk_p,
@@ -68,6 +78,12 @@ output              TEST_DDR3_INIT_DONE
 );
 
 `default_nettype none
+
+assign USB2_P = 1'bz;
+assign USB2_N = 1'bz;
+
+//assign USB1_P_CLONE = USB1_P;
+//assign USB1_N_CLONE = USB1_N;
 
 // assign LOADER_TXD = 1'b1; // Idle (high) because we don't send anything
 
@@ -292,6 +308,28 @@ logic               sd_stall;       // sd controller output
 logic               sd_ack;         // sd controller output
 logic   [31:0]      sd_rdata;       // sd controller output
 
+// EXTS wishbone bus from ahb2wb, shared by the SD controller (offset 0x0000) and the USB host
+// (offset 0x1000)
+logic               exts_wb_cyc;
+logic               exts_wb_stb;
+logic               exts_wb_we;
+logic   [31:0]      exts_wb_wdata;
+logic   [3:0]       exts_wb_sel;
+logic               exts_wb_stall;
+logic               exts_wb_ack;
+logic   [31:0]      exts_wb_rdata;
+
+// USB host
+logic               usb_clk;        // 48 MHz
+logic               usb_pll_lock;
+logic               usb_rst;
+logic               usb_cyc;
+logic               usb_stb;
+logic               usb_stall;
+logic               usb_ack;
+logic   [31:0]      usb_rdata;
+logic               usb_irq;
+
 logic               rv_mem_busy; // RISC-V memory bus
 logic               rv_mem_wren;
 logic               rv_mem_rden;
@@ -304,6 +342,9 @@ logic               ldr_mem_busy; // loader memory bus
 logic               ldr_mem_wren;
 logic   [31:0]      ldr_mem_addr;
 logic   [127:0]     ldr_mem_wdata;
+logic               ldr_mem_rden;
+logic   [127:0]     ldr_mem_rdata;
+logic               ldr_mem_rdvalid;
 
 
 // PSX DDR memory bus
@@ -649,12 +690,12 @@ ddr_arbiter u_arb
 
     .ddr4_busy_o(ldr_mem_busy),
     .ddr4_wr_en_i(ldr_mem_wren),
-    .ddr4_rd_en_i(0),
+    .ddr4_rd_en_i(ldr_mem_rden),
     .ddr4_addr_i(ldr_mem_addr),
     .ddr4_wr_data_i(ldr_mem_wdata),
     .ddr4_wr_strb_i(16'hFFFF),
-    .ddr4_rd_data_o(),
-    .ddr4_rd_data_valid_o(),
+    .ddr4_rd_data_o(ldr_mem_rdata),
+    .ddr4_rd_data_valid_o(ldr_mem_rdvalid),
 
     .ddr_busy_i(mem_busy),
     .ddr_wr_en_o(mem_wr_en),
@@ -714,8 +755,11 @@ u_loader
     .mem_clk_i(ddr3_memory_clk_div4),
     .mem_busy_i(ldr_mem_busy),
     .mem_wr_en_o(ldr_mem_wren),
+    .mem_rd_en_o(ldr_mem_rden),
     .mem_addr_o(ldr_mem_addr),
     .mem_wr_data_o(ldr_mem_wdata),
+    .mem_rd_data_i(ldr_mem_rdata),
+    .mem_rd_data_valid_i(ldr_mem_rdvalid),
     .adc_lrc_result_i(adc_value_out),
     .adc_ulc_result_i(adc_value_out)
 );
@@ -816,18 +860,75 @@ ahb2wb_pipelined #(.AW(32), .DW(32)) u_ahb2wb (
     .HRDATA(EXTS_HRDATA),
     .HREADYOUT(EXTS_HREADYIN),
     .clk_o(),
-    .cyc_o(sd_cyc),
-    .stb_o(sd_stb),
-    .we_o(sd_we),
+    .cyc_o(exts_wb_cyc),
+    .stb_o(exts_wb_stb),
+    .we_o(exts_wb_we),
     .addr_o(sd_ahb_bus_addr),
-    .data_o(sd_wdata),
-    .sel_o(sd_sel),
-    .stall_i(sd_stall),
-    .ack_i(sd_ack),
-    .data_i(sd_rdata)
+    .data_o(exts_wb_wdata),
+    .sel_o(exts_wb_sel),
+    .stall_i(exts_wb_stall),
+    .ack_i(exts_wb_ack),
+    .data_i(exts_wb_rdata)
 );
 
+// EXTS address decode: bit 12 selects the USB host. The bridge passes read addresses straight
+// through from HADDR, so the address can already show the next access when the ack comes back;
+// the target is latched when the request is accepted and ack / read data are routed by it.
+logic exts_addr_usb;
+logic exts_route_usb = 1'b0;
+assign exts_addr_usb = sd_ahb_bus_addr[12];
+
+always_ff @(posedge EXTS_HCLK)
+    if (exts_wb_stb && !exts_wb_stall)
+        exts_route_usb <= exts_addr_usb;
+
+assign sd_stb   = exts_wb_stb && !exts_addr_usb;
+assign sd_cyc   = exts_wb_cyc && (exts_wb_stb ? !exts_addr_usb : !exts_route_usb);
+assign sd_we    = exts_wb_we;
+assign sd_wdata = exts_wb_wdata;
+assign sd_sel   = exts_wb_sel;
+
+assign usb_stb  = exts_wb_stb && exts_addr_usb;
+assign usb_cyc  = exts_wb_cyc && (exts_wb_stb ? exts_addr_usb : exts_route_usb);
+
+assign exts_wb_stall = exts_addr_usb  ? usb_stall : sd_stall;
+assign exts_wb_ack   = exts_route_usb ? usb_ack   : sd_ack;
+assign exts_wb_rdata = exts_route_usb ? usb_rdata : sd_rdata;
+
 assign sd_addr = sd_ahb_bus_addr[4:2]; // 3 bit address, and word-aligned. So we should drop the two lowest bits.
+
+// USB 1.1 host (registers at EXTS offset 0x1000, see usb_host_wb.sv)
+pll_usb u_pll_usb(
+    .clkin(CLK),            //input  clkin
+    .init_clk(CLK),         //input  init_clk
+    .enclk0(1'b1),          //input  enclk0
+    .clkout0(usb_clk),      //output clkout0 (clkin * 24 / 25 = 48 MHz)
+    .lock(usb_pll_lock),    //output lock
+    .reset(1'b0)            //input  reset
+);
+
+logic [1:0] usb_rst_q = 2'b11;
+always_ff @(posedge usb_clk)
+    usb_rst_q <= {usb_rst_q[0], ~(usb_pll_lock & RESETN)};
+assign usb_rst = usb_rst_q[1];
+
+usb_host_wb #(.USB_CLK_MHZ(48)) u_usb_host (
+    .wb_clk_i(EXTS_HCLK),
+    .wb_rst_i(~EXTS_HRSTN),
+    .wb_cyc_i(usb_cyc),
+    .wb_stb_i(usb_stb),
+    .wb_we_i(exts_wb_we),
+    .wb_adr_i(sd_ahb_bus_addr[4:0]),
+    .wb_dat_i(exts_wb_wdata),
+    .wb_stall_o(usb_stall),
+    .wb_ack_o(usb_ack),
+    .wb_dat_o(usb_rdata),
+    .irq_o(usb_irq),        // not connected to the AE350 yet; poll the IRQ register
+    .usb_clk_i(usb_clk),
+    .usb_rst_i(usb_rst),
+    .usb_dp_io(USB1_P),
+    .usb_dn_io(USB1_N)
+);
 
 IOBUF u_iobuf_sd_cmd
 (
@@ -1218,19 +1319,19 @@ psx_top upsx
     .joypad4_rumble(),
     .padMode(),
 
-    .MouseEvent(),
-    .MouseLeft(),
-    .MouseRight(),
+    .MouseEvent(1'b0),
+    .MouseLeft(1'b0),
+    .MouseRight(1'b0),
     .MouseX(9'h00),
     .MouseY(9'h00),
 
-    .snacPort1(),
-    .snacPort2(),
-    .irq10Snac(),
-    .actionNextSnac(),
-    .receiveValidSnac(),
-    .ackSnac(),
-    .snacMC(),
+    .snacPort1(1'b0),
+    .snacPort2(1'b0),
+    .irq10Snac(1'b0),
+    .actionNextSnac(1'b0),
+    .receiveValidSnac(1'b0),
+    .ackSnac(1'b0),
+    .snacMC(1'b0),
     .receiveBufferSnac(8'h00),
     .transmitValueSnac(),
     .selectedPort1Snac(),
@@ -1249,8 +1350,8 @@ psx_top upsx
     .savestate_number('0),
     .state_loaded(),
     .validSStates(),
-    .rewind_on(),
-    .rewind_active(),
+    .rewind_on(1'b0),
+    .rewind_active(1'b0),
 
     .cheat_clear(1'b0),
     .cheats_enabled(1'b0),

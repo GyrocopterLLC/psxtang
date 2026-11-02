@@ -17,13 +17,19 @@ class sdram_model:
             endpos = len(fileContent)
             self.bios[:endpos] = np.frombuffer(fileContent, np.uint8)
 
-    def load_ram(self, filename):
+    def load_ram(self, filename, load_len = None):
         with open(filename, 'rb') as fil:
             fileContent = fil.read()
+            if load_len is not None:
+                assert len(fileContent) >= load_len, "Requested size larger than file size"
             assert len(fileContent) <= self.ram_size, "Ram file larger than ram size"
 
-            endpos = len(fileContent)
-            self.ram[:endpos] = np.frombuffer(fileContent, np.uint8)
+            if load_len is not None:
+                endpos = load_len
+            else:
+                endpos = len(fileContent)
+                load_len =len(fileContent)
+            self.ram[:endpos] = np.frombuffer(fileContent[:load_len], np.uint8)
 
     def load_exe(self, filename, offset):
         with open(filename, 'rb') as fil:

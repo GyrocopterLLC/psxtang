@@ -15,8 +15,11 @@ module uart_loader
     input  logic            mem_clk_i,
     input  logic            mem_busy_i,
     output logic            mem_wr_en_o,
+    output logic            mem_rd_en_o,
     output logic [31:0]     mem_addr_o,
     output logic [127:0]    mem_wr_data_o,
+    input  logic [127:0]    mem_rd_data_i,
+    input  logic            mem_rd_data_valid_i,
 
     input  logic [13:0]     adc_lrc_result_i,
     input  logic [13:0]     adc_ulc_result_i
@@ -27,8 +30,11 @@ localparam logic [7:0] START_FRAME      = 8'hAA;
 localparam logic [7:0] CMD_RESET_MCU    = 8'h11;
 localparam logic [7:0] CMD_LOAD_MEM     = 8'h12;
 localparam logic [7:0] CMD_ENABLE_ADC   = 8'h13;
-localparam logic [7:0] CMD_READ_MEM     = 8'h92;
+localparam logic [7:0] CMD_READ_MEM     = 8'h14;
 localparam logic [7:0] CMD_ADC_DATA     = 8'h93;
+localparam logic [7:0] CMD_MEM_DATA     = 8'h94;
+
+localparam logic [11:0] RD_MAX_WORDS    = 12'd64; // 1024 bytes per read reply
 
 typedef enum logic [2:0] {
     RX_IDLE, // waiting for start character
@@ -43,13 +49,17 @@ RxState_t rx_state;
 logic rx_data_ready;
 logic [7:0] rx_data;
 
-typedef enum logic [2:0] {
+typedef enum logic [3:0] {
     TX_IDLE,
     TX_WAIT_TIMER,
     TX_LEN0,
     TX_LEN1,
     TX_CMD,
-    TX_PARAMS
+    TX_PARAMS,
+    TX_RD_ADDR,     // memory read reply: send the start address
+    TX_RD_FETCH,    // memory read reply: wait for the next 16-byte word from DDR
+    TX_RD_DATA,     // memory read reply: send the 16 bytes of the word
+    TX_RD_STATUS    // memory read reply: send the timeout count
 } TxState_t;
 
 TxState_t tx_state;
@@ -59,6 +69,8 @@ localparam logic [15:0] TX_WAIT_MS = 100;
 logic tx_timer_pulse_1ms;
 logic [15:0] tx_timer_count;
 logic [3:0] tx_data_count;
+logic [15:0] tx_len;
+logic [7:0] tx_cmd;
 
 logic adc_output_enabled;
 logic tx_busy;
@@ -74,9 +86,28 @@ logic [127:0] ram_data;
 logic mem_wr_ready_sysclk; // memory ready to write from sysclk domain
 logic mem_wr_ready_memclk; // cdc into memory clock domain
 
-typedef enum logic [0:0] {
+// memory read-back
+logic        rd_pending;        // a read command was received and is waiting for the transmitter
+logic [31:0] rd_start_addr;     // set by the receiver
+logic [7:0]  rd_len_lo;         // low byte of the requested length
+logic [12:0] rd_len_words;      // requested length in words, rounded up
+logic [11:0] rd_words;          // number of 16-byte words to read, set by the receiver
+logic [31:0] rd_addr;           // address of the word being fetched, held stable for the memory domain
+logic [11:0] rd_words_left;
+logic [7:0]  rd_timeouts;       // words that timed out, sent at the end of the reply
+logic        mem_rd_req_sysclk; // fetch the word at rd_addr
+logic        mem_rd_req_memclk;
+logic        mem_rd_done_memclk; // rd_data_mem and rd_timeout_mem are valid
+logic        mem_rd_done_sysclk;
+logic [127:0] rd_data_mem;      // captured in the memory domain, read in sysclk after the done pulse
+logic        rd_timeout_mem;
+logic [15:0] mem_rd_timer;
+
+typedef enum logic [1:0] {
     MEM_IDLE,
-    MEM_WRITE
+    MEM_WRITE,
+    MEM_READ,
+    MEM_READ_WAIT
 } MemWriteState_t;
 
 MemWriteState_t mem_write_state;
@@ -129,6 +160,16 @@ u_uart_tx
 // 0x11 resetn                set MCU in reset (resetn = 0) or running (resetn = anything else)
 // 0x12 addr[31:0] {data0[127:0], data1[127:0]...dataN[127:0]} write data to DDR3 memory
 // 0x13 adc_en                enable adc logging output over uart (adc_en = non-zero) or disable it (adc_en = 0)
+// 0x14 addr[31:0] len[15:0]  read len bytes of DDR3 memory starting at addr (both little endian).
+//                            len is rounded up to 16 bytes and limited to 1024; 0 also reads 1024
+//
+// Payloads from FPGA to BL616:
+// 0x93 lrc[15:0] ulc[15:0]   adc readings
+// 0x94 addr[31:0] {data0[127:0]...dataN[127:0]} timeouts[7:0]
+//                            reply to 0x14. timeouts counts the words the DDR did not return (sent as zeros)
+
+// requested length {rx_data, rd_len_lo} in words, rounded up
+assign rd_len_words = {rx_data, rd_len_lo[7:4]} + {12'd0, |rd_len_lo[3:0]};
 
 always_ff @(posedge sys_clk_i) begin
     if(!rstn_sys) begin
@@ -137,9 +178,14 @@ always_ff @(posedge sys_clk_i) begin
         mem_wr_ready_sysclk <= 0;
         cpu_reset_o <= 1;
         adc_output_enabled <= 1'b0;
+        rd_pending <= 1'b0;
     end else begin
 
         mem_wr_ready_sysclk <= 0;
+
+        // the transmitter has taken rd_start_addr and rd_words, another read can be queued
+        if (tx_state == TX_RD_ADDR)
+            rd_pending <= 1'b0;
 
         case(rx_state)
         RX_IDLE: begin
@@ -218,6 +264,26 @@ always_ff @(posedge sys_clk_i) begin
                         else             adc_output_enabled <= 1'b1;
                     end
                 end
+                CMD_READ_MEM: begin
+                    // ignored while a previous read is still queued
+                    if (!rd_pending) begin
+                        case(rx_data_count)
+                        0: rd_start_addr[7:0] <= rx_data;
+                        1: rd_start_addr[15:8] <= rx_data;
+                        2: rd_start_addr[23:16] <= rx_data;
+                        3: rd_start_addr[31:24] <= rx_data;
+                        4: rd_len_lo <= rx_data;
+                        5: begin
+                            if (rd_len_words == 0 || rd_len_words > RD_MAX_WORDS)
+                                rd_words <= RD_MAX_WORDS;
+                            else
+                                rd_words <= rd_len_words[11:0];
+                            rd_pending <= 1'b1;
+                        end
+                        default: ;
+                        endcase
+                    end
+                end
                 default:
                     rx_state <= RX_IDLE;
                 endcase
@@ -237,12 +303,34 @@ cdc_pulse u_pulse_memwr
     .pulse_dest_o(mem_wr_ready_memclk)
 );
 
+cdc_pulse u_pulse_memrd_req
+(
+    .rstn_i,
+    .clk_src_i(sys_clk_i),
+    .clk_dest_i(mem_clk_i),
+    .pulse_src_i(mem_rd_req_sysclk),
+    .pulse_dest_o(mem_rd_req_memclk)
+);
+
+cdc_pulse u_pulse_memrd_done
+(
+    .rstn_i,
+    .clk_src_i(mem_clk_i),
+    .clk_dest_i(sys_clk_i),
+    .pulse_src_i(mem_rd_done_memclk),
+    .pulse_dest_o(mem_rd_done_sysclk)
+);
+
 
 always_ff @(posedge mem_clk_i) begin
     if(!rstn_mem) begin
         mem_wr_en_o <= 0;
+        mem_rd_en_o <= 0;
+        mem_rd_done_memclk <= 0;
         mem_write_state <= MEM_IDLE;
     end else begin
+        mem_rd_done_memclk <= 0;
+
         case (mem_write_state)
         MEM_IDLE: begin
             if(mem_wr_ready_memclk) begin
@@ -250,11 +338,44 @@ always_ff @(posedge mem_clk_i) begin
                 mem_addr_o <= ram_addr;
                 mem_wr_data_o <= ram_data;
                 mem_wr_en_o <= 1;
+            end else if(mem_rd_req_memclk) begin
+                mem_write_state <= MEM_READ;
+                mem_addr_o <= rd_addr;
+                mem_rd_en_o <= 1;
+                mem_rd_timer <= '0;
             end
         end
         MEM_WRITE: begin
             if(!mem_busy_i) begin
                 mem_wr_en_o <= 0;
+                mem_write_state <= MEM_IDLE;
+            end
+        end
+        // reads give up after 65536 cycles, so a stuck memory path still produces a reply
+        MEM_READ: begin
+            mem_rd_timer <= mem_rd_timer + 16'd1;
+            if(!mem_busy_i) begin
+                mem_rd_en_o <= 0;
+                mem_write_state <= MEM_READ_WAIT;
+            end else if(&mem_rd_timer) begin
+                mem_rd_en_o <= 0;
+                rd_data_mem <= '0;
+                rd_timeout_mem <= 1;
+                mem_rd_done_memclk <= 1;
+                mem_write_state <= MEM_IDLE;
+            end
+        end
+        MEM_READ_WAIT: begin
+            mem_rd_timer <= mem_rd_timer + 16'd1;
+            if(mem_rd_data_valid_i) begin
+                rd_data_mem <= mem_rd_data_i;
+                rd_timeout_mem <= 0;
+                mem_rd_done_memclk <= 1;
+                mem_write_state <= MEM_IDLE;
+            end else if(&mem_rd_timer) begin
+                rd_data_mem <= '0;
+                rd_timeout_mem <= 1;
+                mem_rd_done_memclk <= 1;
                 mem_write_state <= MEM_IDLE;
             end
         end
@@ -284,20 +405,33 @@ always_ff @(posedge sys_clk_i) begin
         tx_timer_count <= '0;
         tx_start <= 1'b0;
         tx_data_count <= '0;
+        mem_rd_req_sysclk <= 1'b0;
     end else begin
         tx_start <= 1'b0;
+        mem_rd_req_sysclk <= 1'b0;
 
         case(tx_state)
         TX_IDLE: begin
-            if(adc_output_enabled) begin
+            if(rd_pending) begin
+                // memory read reply: address, 16 bytes per word, timeout count
+                tx_start <= 1'b1;
+                tx_data <= START_FRAME;
+                tx_len <= {rd_words, 4'd0} + 16'd5;
+                tx_cmd <= CMD_MEM_DATA;
+                tx_state <= TX_LEN0;
+            end else if(adc_output_enabled) begin
                 tx_state <= TX_WAIT_TIMER;
                 tx_timer_count <= '0;
             end
         end
         TX_WAIT_TIMER: begin
-            if(tx_timer_count == TX_WAIT_MS) begin
+            if(rd_pending) begin
+                tx_state <= TX_IDLE;
+            end else if(tx_timer_count == TX_WAIT_MS) begin
                 tx_start <= 1'b1;
                 tx_data <= START_FRAME;
+                tx_len <= 16'd4; // adc data is 14 bits, so we only need two bytes per ADC
+                tx_cmd <= CMD_ADC_DATA;
                 tx_state <= TX_LEN0;
             end else if (tx_timer_pulse_1ms)
                 tx_timer_count <= tx_timer_count + 16'd1;
@@ -306,23 +440,29 @@ always_ff @(posedge sys_clk_i) begin
         TX_LEN0: begin
             if(!tx_busy && !tx_start) begin
                 tx_start <= 1'b1;
-                tx_data <= 8'h00;
+                tx_data <= tx_len[15:8];
                 tx_state <= TX_LEN1;
             end
         end
         TX_LEN1: begin
             if(!tx_busy && !tx_start) begin
                 tx_start <= 1'b1;
-                tx_data <= 8'h04; // adc data is 14 bits, so we only need two bytes per ADC
+                tx_data <= tx_len[7:0];
                 tx_state <= TX_CMD;
             end
         end
         TX_CMD: begin
             if(!tx_busy && !tx_start) begin
                 tx_start <= 1'b1;
-                tx_data <= CMD_ADC_DATA;
-                tx_state <= TX_PARAMS;
+                tx_data <= tx_cmd;
                 tx_data_count <= '0;
+                if (tx_cmd == CMD_MEM_DATA) begin
+                    tx_state <= TX_RD_ADDR;
+                    rd_addr <= rd_start_addr;
+                    rd_words_left <= rd_words;
+                    rd_timeouts <= '0;
+                end else
+                    tx_state <= TX_PARAMS;
             end
         end
         TX_PARAMS: begin
@@ -332,19 +472,19 @@ always_ff @(posedge sys_clk_i) begin
                 4'd0: begin
                     tx_start <= 1'b1;
                     tx_data <= adc_lrc_result_i[7:0];
-                end 
+                end
                 4'd1: begin
                     tx_start <= 1'b1;
                     tx_data <= {2'b0, adc_lrc_result_i[13:8]};
-                end 
+                end
                 4'd2: begin
                     tx_start <= 1'b1;
                     tx_data <= adc_ulc_result_i[7:0];
-                end 
+                end
                 4'd3: begin
                     tx_start <= 1'b1;
                     tx_data <= {2'b0, adc_ulc_result_i[13:8]};
-                end 
+                end
                 default: begin
                     if(adc_output_enabled) begin
                         tx_state <= TX_WAIT_TIMER;
@@ -353,6 +493,56 @@ always_ff @(posedge sys_clk_i) begin
                         tx_state <= TX_IDLE;
                 end
                 endcase
+            end
+        end
+        TX_RD_ADDR: begin
+            if(!tx_busy && !tx_start) begin
+                tx_data_count <= tx_data_count + 4'd1;
+                tx_start <= 1'b1;
+                tx_data <= rd_addr[tx_data_count[1:0]*8 +: 8];
+                if (tx_data_count == 4'd3) begin
+                    // fetch the first word while the last address byte goes out
+                    tx_state <= TX_RD_FETCH;
+                    mem_rd_req_sysclk <= 1'b1;
+                end
+            end
+        end
+        TX_RD_FETCH: begin
+            tx_data_count <= '0;
+            if(mem_rd_done_sysclk) begin
+                if(rd_timeout_mem && rd_timeouts != 8'hFF)
+                    rd_timeouts <= rd_timeouts + 8'd1;
+                tx_state <= TX_RD_DATA;
+            end
+        end
+        TX_RD_DATA: begin
+            if(!tx_busy && !tx_start) begin
+                tx_data_count <= tx_data_count + 4'd1;
+                tx_start <= 1'b1;
+                tx_data <= rd_data_mem[tx_data_count*8 +: 8];
+                if (tx_data_count == 4'd15) begin
+                    rd_words_left <= rd_words_left - 12'd1;
+                    if (rd_words_left == 12'd1)
+                        tx_state <= TX_RD_STATUS;
+                    else begin
+                        // rd_addr only changes while the memory domain is idle;
+                        // it has settled long before the request pulse gets through the synchroniser
+                        rd_addr <= rd_addr + 32'h10;
+                        tx_state <= TX_RD_FETCH;
+                        mem_rd_req_sysclk <= 1'b1;
+                    end
+                end
+            end
+        end
+        TX_RD_STATUS: begin
+            if(!tx_busy && !tx_start) begin
+                tx_start <= 1'b1;
+                tx_data <= rd_timeouts;
+                if(adc_output_enabled) begin
+                    tx_state <= TX_WAIT_TIMER;
+                    tx_timer_count <= '0;
+                end else
+                    tx_state <= TX_IDLE;
             end
         end
 
@@ -364,4 +554,3 @@ always_ff @(posedge sys_clk_i) begin
 end
 
 endmodule
-

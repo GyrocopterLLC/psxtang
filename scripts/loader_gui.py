@@ -25,6 +25,8 @@ def load_fonts():
 
 MAX_CHUNK_SIZE = 512
 MIN_CHUNK_SIZE = 16
+MAX_READ_CHUNK = 1024  # largest read the FPGA answers in one 0x94 reply
+MAX_MISMATCHES_SHOWN = 32
 
 
 def make_serial_packet(cmd: int, params: bytes) -> bytes:
@@ -58,7 +60,10 @@ def decode_serial_packet(buf: bytes) -> Tuple[bool, int, bytes, int]:
             param_length = struct.unpack(
                 ">H", buf[(framestartpos + 1) : (framestartpos + 3)]
             )[0]
-            if param_length < 2048 and (pktlen - framestartpos) > (3 + param_length):
+            if param_length >= 2048:
+                # not a real frame start, skip past it so the buffer can resync
+                return (False, -1, b"", framestartpos + 1)
+            if (pktlen - framestartpos) > (3 + param_length):
                 cmdbyte = int(buf[framestartpos + 3])
                 params = buf[(framestartpos + 4) : (framestartpos + 4 + param_length)]
                 return (
@@ -195,8 +200,16 @@ class gui:
         self.load_address_active = False
 
         self.loader_thread = None
+        self.loader_op = ""
         self.bytes_sent = 0
         self.total_bytes = 0
+
+        # memory read-back
+        self.mem_read_queue = Queue()   # 0x94 replies from the listener: (addr, data, timeouts)
+        self.read_length = "00000000"   # 0 = length of the selected file
+        self.dump_file = ""
+        self.verify_result = ""
+        self.verify_details = ""
 
         self.console_enabled = False
         self.console_buffer = ""
@@ -286,10 +299,110 @@ class gui:
         logger.debug("ADC enabled" if enabled else "ADC disabled")
         self.ser.write(make_serial_packet(0x13, params))
 
-    def create_loader_thread(self):
-        # create loader thread and run it
-        self.loader_thread = Thread(target=self.load_file)
+    def create_loader_thread(self, target, label):
+        # create loader thread and run it. Loads, reads and verifies share it so they never overlap on the port
+        self.loader_op = label
+        self.loader_thread = Thread(target=target)
         self.loader_thread.start()
+
+    def read_memory(self, addr: int, length: int) -> Tuple[bytes, int]:
+        """
+        Read length bytes of DDR memory starting at addr (16-byte aligned) with command 0x14.
+        Returns the data (rounded up to 16 bytes) and the number of words the FPGA reported as timed out.
+        Progress goes to bytes_sent / total_bytes.
+        """
+        # drop stale replies
+        while not self.mem_read_queue.empty():
+            self.mem_read_queue.get_nowait()
+
+        baud = int(self.baud_list[self.combo_baud_selected])
+        out = bytearray()
+        timeouts = 0
+        self.bytes_sent = 0
+        self.total_bytes = length
+        while len(out) < length:
+            chunk = min(MAX_READ_CHUNK, length - len(out))
+            chunk = (chunk + MIN_CHUNK_SIZE - 1) // MIN_CHUNK_SIZE * MIN_CHUNK_SIZE
+            chunk_addr = addr + len(out)
+            self.ser.write(make_serial_packet(0x14, struct.pack("<IH", chunk_addr, chunk)))
+            # reply is ~10 bits per byte on the wire, plus up to 0.75 ms per word if the DDR times out
+            wait = (chunk + 16) * 10 / baud + chunk / 16 * 0.001 + 1.0
+            try:
+                rx_addr, data, tmo = self.mem_read_queue.get(timeout=wait)
+            except Empty:
+                raise TimeoutError(f"no read reply for address 0x{chunk_addr:08X}")
+            if rx_addr != chunk_addr or len(data) != chunk:
+                raise ValueError(
+                    f"read reply mismatch: asked 0x{chunk_addr:08X}+{chunk}, got 0x{rx_addr:08X}+{len(data)}"
+                )
+            out.extend(data)
+            timeouts += tmo
+            self.bytes_sent = min(len(out), length)
+        return bytes(out), timeouts
+
+    def dump_memory(self):
+        try:
+            addr = int(self.load_address, 16)
+            length = int(self.read_length, 16)
+            if length == 0:
+                length = os.path.getsize(self.selected_binary_file)
+            if addr % MIN_CHUNK_SIZE:
+                raise ValueError("read address must be a multiple of 16")
+            logger.info(f"Reading {length} bytes from 0x{addr:08X}")
+            data, timeouts = self.read_memory(addr, length)
+            with open(self.dump_file, "wb") as fil:
+                fil.write(data[:length])
+            self.verify_result = f"Saved {length} bytes from 0x{addr:08X} to {self.dump_file}"
+            if timeouts:
+                self.verify_result += f" ({timeouts} words timed out in the FPGA and read as zero)"
+            self.verify_details = ""
+            logger.info(self.verify_result)
+        except Exception as e:
+            self.verify_result = "Memory dump failed: " + str(e)
+            logger.error(self.verify_result)
+
+    def verify_file(self):
+        try:
+            addr = int(self.load_address, 16)
+            if addr % MIN_CHUNK_SIZE:
+                raise ValueError("load address must be a multiple of 16")
+            with open(self.selected_binary_file, "rb") as fil:
+                expected = fil.read()
+            # the loader pads the final write with 0xFF
+            fill = (-len(expected)) % MIN_CHUNK_SIZE
+            expected = expected + bytes([0xFF] * fill)
+            logger.info(f"Verifying {len(expected)} bytes at 0x{addr:08X}")
+            data, timeouts = self.read_memory(addr, len(expected))
+
+            exp = np.frombuffer(expected, dtype=np.uint8)
+            got = np.frombuffer(data[: len(expected)], dtype=np.uint8)
+            bad = np.flatnonzero(exp != got)
+            if len(bad) == 0:
+                self.verify_result = f"Verify OK: {len(expected)} bytes at 0x{addr:08X} match"
+                self.verify_details = ""
+            else:
+                bad_words = np.unique(bad // MIN_CHUNK_SIZE)
+                self.verify_result = (
+                    f"Verify FAILED: {len(bad)} bytes differ in {len(bad_words)} of "
+                    f"{len(expected) // MIN_CHUNK_SIZE} words, first at 0x{addr + bad[0]:08X}"
+                )
+                lines = []
+                for w in bad_words[:MAX_MISMATCHES_SHOWN]:
+                    o = int(w) * MIN_CHUNK_SIZE
+                    lines.append(f"0x{addr + o:08X} exp {expected[o:o + 16].hex(' ')}")
+                    lines.append(f"{'':10} got {data[o:o + 16].hex(' ')}")
+                if len(bad_words) > MAX_MISMATCHES_SHOWN:
+                    lines.append(f"... {len(bad_words) - MAX_MISMATCHES_SHOWN} more words")
+                self.verify_details = "\n".join(lines)
+            if timeouts:
+                self.verify_result += f" ({timeouts} words timed out in the FPGA and read as zero)"
+            logger.info(self.verify_result)
+            if self.verify_details:
+                logger.info("\n" + self.verify_details)
+        except Exception as e:
+            self.verify_result = "Verify failed: " + str(e)
+            self.verify_details = ""
+            logger.error(self.verify_result)
 
     def load_file(self):
         try:
@@ -363,19 +476,28 @@ class gui:
                             self.console_buffer + ":" + newbytes.hex(":").upper()
                         )
                     self.rx_buf.extend(newbytes)
-                    pktrx, cmd, params, newpos = decode_serial_packet(
-                        bytes(self.rx_buf)
-                    )
-                    if pktrx:
-                        if newpos >= len(self.rx_buf):
-                            self.rx_buf.clear()
-                        else:
+                    # one read can hold several packets (memory replies interleave with ADC data)
+                    while True:
+                        pktrx, cmd, params, newpos = decode_serial_packet(
+                            bytes(self.rx_buf)
+                        )
+                        if newpos > 0:
                             self.rx_buf = self.rx_buf[newpos:]
+                        if not pktrx:
+                            if newpos > 0:
+                                continue  # skipped a false frame start, try again
+                            break
                         logger.debug(
                             f"Got packet: 0x{cmd:02X}: "
                             + ",".join([f"{bb:02X}" for bb in params])
                         )
-                        if cmd == 0x93:
+                        if cmd == 0x94:
+                            if len(params) >= 5:
+                                rd_addr = struct.unpack("<I", params[:4])[0]
+                                self.mem_read_queue.put((rd_addr, bytes(params[4:-1]), params[-1]))
+                            else:
+                                logger.warning("short memory read reply")
+                        elif cmd == 0x93:
                             try:
                                 int_lrc, int_ulc = struct.unpack("<HH", params)
                                 temp_lrc = float(int_lrc) / 4.0
@@ -498,11 +620,50 @@ class gui:
                     logger.debug(f"new load address! {self.load_address}")
 
             if imgui.button("Load to Memory") and self.loader_thread is None:
-                    self.create_loader_thread()
+                    self.create_loader_thread(self.load_file, "Load")
+            imgui.same_line()
+            if imgui.button("Verify Loaded File") and self.loader_thread is None:
+                    self.verify_result = ""
+                    self.verify_details = ""
+                    self.create_loader_thread(self.verify_file, "Verify")
+
+            imgui.text("Read Length:")
+            imgui.same_line()
+            scalar_changed, newval = imgui.input_text(
+                "hex, 0 = file size##readlen",
+                self.read_length,
+                flags=imgui.InputTextFlags_.chars_hexadecimal
+                | imgui.InputTextFlags_.chars_uppercase,
+            )
+            if scalar_changed:
+                self.read_length = newval[-8:].rjust(8, "0")
+            if imgui.button("Dump Memory to File") and self.loader_thread is None:
+                save_dialog = portable_file_dialogs.save_file(
+                    "Save memory dump",
+                    default_path="memdump.bin",
+                    filters=["Binary", "*.bin", "All Files", "*"],
+                )
+                if save_dialog.result():
+                    self.dump_file = save_dialog.result()
+                    self.create_loader_thread(self.dump_memory, "Read")
+
+            if self.verify_result:
+                ok = self.verify_result.startswith(("Verify OK", "Saved")) and "timed out" not in self.verify_result
+                imgui.text_colored(
+                    imgui.ImVec4(0.3, 0.9, 0.3, 1.0) if ok else imgui.ImVec4(1.0, 0.35, 0.35, 1.0),
+                    self.verify_result,
+                )
+                if self.verify_details:
+                    imgui.input_text_multiline(
+                        "##verify_details",
+                        self.verify_details,
+                        imgui.ImVec2(-imgui.FLT_MIN, imgui.get_text_line_height() * 10),
+                        imgui.InputTextFlags_.read_only,
+                    )
 
             if self.loader_thread is not None:
                 if self.loader_thread.is_alive():
-                    imgui.text("Load progress:")
+                    imgui.text(f"{self.loader_op} progress:")
                     imgui.same_line()
                     if self.total_bytes != 0:
                         imgui.progress_bar(

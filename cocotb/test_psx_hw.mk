@@ -24,6 +24,7 @@ VHDL_SOURCES_MEM += $(PSX)/SyncFifoFallThroughMLAB.vhd
 VHDL_SOURCES_MEM += $(PSX)/dpram_dif.vhd
 VHDL_SOURCES_MEM += $(PSX)/spu/spram.vhd
 VHDL_SOURCES_MEM += $(SRC)/cdc_fifo.vhd
+VHDL_SOURCES_MEM += $(PSX)/dpram_same.vhd
 
 # Gowin MULTALU27X18 model, used by gte_mac123_dsp_clk1x and gpu_reqVRAMwrap_dsp
 VHDL_SOURCES ?= $(PWD)/prim_sim_dsp.vhd
@@ -42,11 +43,35 @@ VHDL_SOURCES += $(PSX)/datacache.vhd
 VHDL_SOURCES += $(PSX)/divider.vhd
 VHDL_SOURCES += $(PSX)/cpu.vhd
 
+VHDL_SOURCES += $(PSX)/sio.vhd
+
+VHDL_SOURCES += $(PSX)/dpram_memcard.vhd
+VHDL_SOURCES += $(PSX)/memcard.vhd
+
+VHDL_SOURCES += $(PSX)/dpram_joypad.vhd
+VHDL_SOURCES += $(PSX)/joypad_pad.vhd
+VHDL_SOURCES += $(PSX)/joypad_mem.vhd
+VHDL_SOURCES += $(PSX)/joypad.vhd
+
+VHDL_SOURCES += $(PSX)/cd_xa_zigzag.vhd
+VHDL_SOURCES += $(PSX)/cd_xa.vhd
+VHDL_SOURCES += $(PSX)/cd_top.vhd
+
+VHDL_SOURCES += $(PSX)/dpram_mdec_11x64.vhd
+VHDL_SOURCES += $(PSX)/mdec.vhd
+
+# VHDL_SOURCES += $(PSX)/gte/pGTE.vhd
+# VHDL_SOURCES += $(PSX)/gte/gte_mac0_clk1x.vhd
+# VHDL_SOURCES += $(PSX)/gte/gte_mac123_dsp_clk1x.vhd
+# VHDL_SOURCES += $(PSX)/gte/gte_UNRDivide.vhd
+# VHDL_SOURCES += $(PSX)/gte/gte_clk1x.
+
 VHDL_SOURCES += $(PSX)/gte/pGTE.vhd
-VHDL_SOURCES += $(PSX)/gte/gte_mac0_clk1x.vhd
-VHDL_SOURCES += $(PSX)/gte/gte_mac123_dsp_clk1x.vhd
+VHDL_SOURCES += $(PSX)/gte/pGTEs.vhd
+VHDL_SOURCES += $(PSX)/gte/gte_mac0.vhd
+VHDL_SOURCES += $(PSX)/gte/gte_mac123s.vhd
 VHDL_SOURCES += $(PSX)/gte/gte_UNRDivide.vhd
-VHDL_SOURCES += $(PSX)/gte/gte_clk1x.vhd
+VHDL_SOURCES += $(PSX)/gte/gte_small.vhd
 
 VHDL_SOURCES += $(PSX)/gpu/pGPU.vhd
 VHDL_SOURCES += $(PSX)/gpu/dpram_dif.vhd
@@ -85,13 +110,13 @@ VHDL_SOURCES += $(PWD)/psx_top_ddr_adapter.vhd
 
 TOPLEVEL = psx_top_ddr_adapter
 
-COCOTB_TEST_MODULES = test_psx_ddr_adapter
+COCOTB_TEST_MODULES = test_psx_n00bdemo
 
 # for nvc
 ifeq ($(SIM),nvc)
 COMPILE_ARGS ?= --relaxed
 # SIM_ARGS += --wave=psx_hw.fst --dump-arrays
-SIM_ARGS += --wave=psx_hw.fst
+SIM_ARGS += --wave=psx_hw.fst --ieee-warnings=off --dump-arrays=128
 endif
 
 include $(shell cocotb-config --makefiles)/Makefile.sim
