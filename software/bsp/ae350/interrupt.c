@@ -19,10 +19,24 @@
 // Interrupt handler function pointer
 typedef void (*isr_func)(void);
 
+// Source being handled by mext_interrupt(), for the default handler's message
+static unsigned int current_irq_source;
+
 // Default interrupt handler functions
+// Reports each unhandled source once, so a level interrupt nobody clears does not flood the console.
 void default_irq_handler(void)
 {
-	printf("Default interrupt handler\r\n");
+	static unsigned long long reported;
+	unsigned int source = current_irq_source;
+
+	if ((source >= 64) || !(reported & (1ULL << source)))
+	{
+		if (source < 64)
+		{
+			reported |= 1ULL << source;
+		}
+		printf("Default interrupt handler: source %u (reported once)\r\n", source);
+	}
 }
 
 
@@ -30,14 +44,14 @@ void default_irq_handler(void)
 void rtc_period_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));	// RTC period interrupt
 void rtc_alarm_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));	// RTC alarm interrupt
 void pit_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// PIT interrupt
-void gp0_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// GP0 interrupt
+void usb1_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));		// GP0 interrupt, USB host port 1
 void spi_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// SPI interrupt
 void i2c_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// I2C interrupt
 void gpio_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));		// GPIO interrupt
 void uart1_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));		// UART1 interrupt
 void uart2_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));		// UART2 interrupt
 void dma_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// DMA interrupt
-void gp1_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// GP1 interrupt
+void usb2_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));		// GP1 interrupt, USB host port 2
 void gp2_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// GP2 interrupt
 void gp3_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// GP3 interrupt
 void gp4_irq_handler(void) __attribute__((weak, alias("default_irq_handler")));			// GP4 interrupt
@@ -63,14 +77,14 @@ const isr_func irq_handler[] =
 	rtc_period_irq_handler,		// 1
 	rtc_alarm_irq_handler,		// 2
 	pit_irq_handler,			// 3
-	gp0_irq_handler,			// 4
+	usb1_irq_handler,			// 4  (EXT_INT[0])
 	spi_irq_handler,			// 5
 	i2c_irq_handler,			// 6
 	gpio_irq_handler,			// 7
 	uart1_irq_handler,			// 8
 	uart2_irq_handler,			// 9
 	dma_irq_handler,			// 10
-	gp1_irq_handler,			// 11
+	usb2_irq_handler,			// 11 (EXT_INT[1])
 	gp2_irq_handler,			// 12
 	gp3_irq_handler,			// 13
 	gp4_irq_handler,			// 14
@@ -97,14 +111,51 @@ const isr_func irq_handler[] =
 // Machine external interrupt handler
 void mext_interrupt(unsigned int irq_source)
 {
+	/* Claim returned nothing: the source went away (e.g. was disabled) after raising MEIP */
+	if (irq_source == 0)
+	{
+		return;
+	}
+
 	/* Enable interrupts in general to allow nested */
 	HAL_MIE_ENABLE();
 
-	/* Do interrupt handler */
-	irq_handler[irq_source]();
+	/* Do interrupt handler (sources past the table go to the default handler) */
+	current_irq_source = irq_source;
+	if (irq_source < (sizeof(irq_handler) / sizeof(irq_handler[0])))
+	{
+		irq_handler[irq_source]();
+	}
+	else
+	{
+		default_irq_handler();
+	}
 
 	__nds__plic_complete_interrupt(irq_source);
 
 	/* Disable interrupt in general to restore context */
 	HAL_MIE_DISABLE();
+}
+
+void irq_source_enable(unsigned int source, unsigned int priority)
+{
+	HAL_INTERRUPT_SET_LEVEL(source, priority);
+	HAL_INTERRUPT_ENABLE(source);
+}
+
+void irq_source_disable(unsigned int source)
+{
+	HAL_INTERRUPT_DISABLE(source);
+}
+
+void irq_global_enable(void)
+{
+	HAL_MEIP_ENABLE();
+	HAL_MIE_ENABLE();
+}
+
+void irq_global_disable(void)
+{
+	HAL_MIE_DISABLE();
+	HAL_MEIP_DISABLE();
 }

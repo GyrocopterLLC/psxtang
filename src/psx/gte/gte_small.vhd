@@ -325,6 +325,22 @@ architecture arch of gte is
    signal matrix3_01       : signed(15 downto 0) := (others => '0');
    signal matrix3_02       : signed(15 downto 0) := (others => '0');
 
+   -- (timing) The matrix operands are registered. The RAMs are read at the select codes the main process is
+   -- about to load (matCodeNext, a copy of its load conditions), so the registered values change on the same
+   -- edge as matCode and a command can use them in the cycle after it starts, as before. CTC2 cannot write the
+   -- matrices while the GTE is busy, and a write before a command lands at least one clk1x ahead of it, so
+   -- reading the RAMs one cycle earlier sees the same contents.
+   signal matCodeNext      : tCode9;
+   signal matGarbageNext   : std_logic;
+   signal matrix3_00n      : signed(15 downto 0);
+   signal matrix3_01n      : signed(15 downto 0);
+   signal matrix3_02n      : signed(15 downto 0);
+   signal matRT13n         : signed(15 downto 0);
+   signal matRT22n         : signed(15 downto 0);
+   signal matrix00_d, matrix01_d, matrix02_d : signed(15 downto 0);
+   signal matrix10_d, matrix11_d, matrix12_d : signed(15 downto 0);
+   signal matrix20_d, matrix21_d, matrix22_d : signed(15 downto 0);
+
    -- element e of matrix m (0 = RT, 1 = LL, 2 = LC) is half (e mod 2) of control word 32 + 8 m + e / 2
    function matValid(v : std_logic_vector(63 downto 0); code : unsigned(1 downto 0); e : integer) return boolean is
    begin
@@ -398,7 +414,7 @@ begin
       imatram : entity mem.RamMLAB
       generic map (width => 16, widthad => 2)
       port map (inclock => clk2x, wren => we, data => wd, wraddress => std_logic_vector(gte_writeAddr(4 downto 3)),
-                rdaddress => matCode(e), q => matQ(e));
+                rdaddress => matCodeNext(e), q => matQ(e));
    end generate;
 
    gtrram : for t in 0 to 2 generate
@@ -427,17 +443,144 @@ begin
    end process;
    ofVal <= signed(ofQ) when (shadowValid(56 + to_integer(unsigned(ofCode))) = '1') else (others => '0');
 
-   matRT13  <= signed(matQ(2)) when matValid(shadowValid, "00", 2) else (others => '0');   -- matCode(2) = RT while matGarbage
-   matRT22  <= signed(matQ(4)) when matValid(shadowValid, "00", 4) else (others => '0');   -- matCode(4) = RT while matGarbage
-   matrix00 <= matrix3_00 when (matGarbage = '1') else signed(matQ(0)) when matValid(shadowValid, unsigned(matCode(0)), 0) else (others => '0');
-   matrix01 <= matrix3_01 when (matGarbage = '1') else signed(matQ(1)) when matValid(shadowValid, unsigned(matCode(1)), 1) else (others => '0');
-   matrix02 <= matrix3_02 when (matGarbage = '1') else signed(matQ(2)) when matValid(shadowValid, unsigned(matCode(2)), 2) else (others => '0');
-   matrix10 <= matRT13    when (matGarbage = '1') else signed(matQ(3)) when matValid(shadowValid, unsigned(matCode(3)), 3) else (others => '0');
-   matrix11 <= matRT13    when (matGarbage = '1') else signed(matQ(4)) when matValid(shadowValid, unsigned(matCode(4)), 4) else (others => '0');
-   matrix12 <= matRT13    when (matGarbage = '1') else signed(matQ(5)) when matValid(shadowValid, unsigned(matCode(5)), 5) else (others => '0');
-   matrix20 <= matRT22    when (matGarbage = '1') else signed(matQ(6)) when matValid(shadowValid, unsigned(matCode(6)), 6) else (others => '0');
-   matrix21 <= matRT22    when (matGarbage = '1') else signed(matQ(7)) when matValid(shadowValid, unsigned(matCode(7)), 7) else (others => '0');
-   matrix22 <= matRT22    when (matGarbage = '1') else signed(matQ(8)) when matValid(shadowValid, unsigned(matCode(8)), 8) else (others => '0');
+   -- matrix select codes after this edge: the loads of the main process (state machine, ce branch), where all nine
+   -- elements always load the same matrix c (0 RT, 1 LL, 2 LC, 3 MVMVA garbage)
+   process (reset, loading_savestate, ce, state, calcStep, gte_cmdEna, clk2xIndex, gte_cmdData, matCode, matGarbage,
+            matrix3_00, matrix3_01, matrix3_02, REG_RGBC, REG_IR0)
+      variable ld : boolean;
+      variable c  : integer range 0 to 3;
+   begin
+      ld := false;
+      c  := 0;
+      if (not (reset = '1' and loading_savestate = '0') and (ce = '1' or loading_savestate = '1')) then
+         case (state) is
+            when IDLE =>
+               if (gte_cmdEna = '1' and clk2xIndex = '1') then
+                  case (to_integer(gte_cmdData(5 downto 0))) is
+                     when 16#01# | 16#0C# | 16#30# => ld := true; c := 0;                                      -- RTPS, OP, RTPT
+                     when 16#12#                   => ld := true; c := to_integer(gte_cmdData(18 downto 17));   -- MVMVA
+                     when 16#14# | 16#1C#          => ld := true; c := 2;                                      -- CDP, CC
+                     when others                   => null;
+                  end case;
+               end if;
+            when CALC_NCDS | CALC_NCDT | CALC_NCCS | CALC_NCCT | CALC_NCS | CALC_NCT =>
+               if (calcStep = 0) then ld := true; c := 1; end if;   -- light matrix, every pass
+               if (calcStep = 4) then ld := true; c := 2; end if;   -- color matrix
+            when others => null;
+         end case;
+      end if;
+
+      matCodeNext    <= matCode;
+      matGarbageNext <= matGarbage;
+      matrix3_00n    <= matrix3_00;
+      matrix3_01n    <= matrix3_01;
+      matrix3_02n    <= matrix3_02;
+      if (ld) then
+         for e in 0 to 8 loop
+            matCodeNext(e) <= std_logic_vector(to_unsigned(c, 2));
+         end loop;
+         if (c = 3) then
+            matCodeNext(2) <= "00";   -- RT13 for rows 1 / 2 of the garbage matrix
+            matCodeNext(4) <= "00";   -- RT22 for row 2 of the garbage matrix
+            matGarbageNext <= '1';
+            matrix3_00n    <= to_signed(0, 16) - signed((x"0" & REG_RGBC(7 downto 0) & x"0"));
+            matrix3_01n    <= signed(x"0" & REG_RGBC(7 downto 0) & x"0");
+            matrix3_02n    <= REG_IR0;
+         else
+            matGarbageNext <= '0';
+         end if;
+      end if;
+   end process;
+
+   -- the matrix operands as they will be after this edge (RAMs read at matCodeNext)
+   matRT13n   <= signed(matQ(2)) when matValid(shadowValid, "00", 2) else (others => '0');   -- matCodeNext(2) = RT while garbage
+   matRT22n   <= signed(matQ(4)) when matValid(shadowValid, "00", 4) else (others => '0');   -- matCodeNext(4) = RT while garbage
+   matrix00_d <= matrix3_00n when (matGarbageNext = '1') else signed(matQ(0)) when matValid(shadowValid, unsigned(matCodeNext(0)), 0) else (others => '0');
+   matrix01_d <= matrix3_01n when (matGarbageNext = '1') else signed(matQ(1)) when matValid(shadowValid, unsigned(matCodeNext(1)), 1) else (others => '0');
+   matrix02_d <= matrix3_02n when (matGarbageNext = '1') else signed(matQ(2)) when matValid(shadowValid, unsigned(matCodeNext(2)), 2) else (others => '0');
+   matrix10_d <= matRT13n    when (matGarbageNext = '1') else signed(matQ(3)) when matValid(shadowValid, unsigned(matCodeNext(3)), 3) else (others => '0');
+   matrix11_d <= matRT13n    when (matGarbageNext = '1') else signed(matQ(4)) when matValid(shadowValid, unsigned(matCodeNext(4)), 4) else (others => '0');
+   matrix12_d <= matRT13n    when (matGarbageNext = '1') else signed(matQ(5)) when matValid(shadowValid, unsigned(matCodeNext(5)), 5) else (others => '0');
+   matrix20_d <= matRT22n    when (matGarbageNext = '1') else signed(matQ(6)) when matValid(shadowValid, unsigned(matCodeNext(6)), 6) else (others => '0');
+   matrix21_d <= matRT22n    when (matGarbageNext = '1') else signed(matQ(7)) when matValid(shadowValid, unsigned(matCodeNext(7)), 7) else (others => '0');
+   matrix22_d <= matRT22n    when (matGarbageNext = '1') else signed(matQ(8)) when matValid(shadowValid, unsigned(matCodeNext(8)), 8) else (others => '0');
+
+   process (clk2x)
+   begin
+      if rising_edge(clk2x) then
+         matrix00 <= matrix00_d;
+         matrix01 <= matrix01_d;
+         matrix02 <= matrix02_d;
+         matrix10 <= matrix10_d;
+         matrix11 <= matrix11_d;
+         matrix12 <= matrix12_d;
+         matrix20 <= matrix20_d;
+         matrix21 <= matrix21_d;
+         matrix22 <= matrix22_d;
+      end if;
+   end process;
+
+-- synthesis translate_off
+   -- Check of the above in simulation: matCodeNext predicted what the main process loaded, and while a command
+   -- runs each registered operand equals the old combinational one (RAMs read at matCode; nothing is written).
+   -- A mismatch is reported as an error; the full system test also compares results against the old file.
+   matcheck : process (clk2x)
+      variable predCode    : tCode9;
+      variable predGarbage : std_logic;
+      variable pred3       : signed(47 downto 0);
+      variable started     : boolean := false;
+      variable bad         : boolean;
+      variable old         : signed(15 downto 0);
+   begin
+      if rising_edge(clk2x) then
+         predCode    := matCodeNext;
+         predGarbage := matGarbageNext;
+         pred3       := matrix3_00n & matrix3_01n & matrix3_02n;
+         started     := true;
+      end if;
+      if falling_edge(clk2x) and started then
+         if (predCode /= matCode or predGarbage /= matGarbage or
+             (matGarbage = '1' and pred3 /= (matrix3_00 & matrix3_01 & matrix3_02))) then
+            report "gte_small: matCodeNext did not predict the matrix select load" severity error;
+         end if;
+         -- matQ follows matCodeNext, so compare only in cycles without a load coming
+         if (state /= IDLE and matCodeNext = matCode and matGarbageNext = matGarbage) then
+            bad := false;
+            for e in 0 to 8 loop
+               if (matGarbage = '1' and e < 3) then
+                  case e is
+                     when 0 => old := matrix3_00;
+                     when 1 => old := matrix3_01;
+                     when others => old := matrix3_02;
+                  end case;
+               elsif (matGarbage = '1' and e < 6) then
+                  if matValid(shadowValid, "00", 2) then old := signed(matQ(2)); else old := (others => '0'); end if;
+               elsif (matGarbage = '1') then
+                  if matValid(shadowValid, "00", 4) then old := signed(matQ(4)); else old := (others => '0'); end if;
+               elsif matValid(shadowValid, unsigned(matCode(e)), e) then
+                  old := signed(matQ(e));
+               else
+                  old := (others => '0');
+               end if;
+               case e is
+                  when 0 => bad := bad or (matrix00 /= old);
+                  when 1 => bad := bad or (matrix01 /= old);
+                  when 2 => bad := bad or (matrix02 /= old);
+                  when 3 => bad := bad or (matrix10 /= old);
+                  when 4 => bad := bad or (matrix11 /= old);
+                  when 5 => bad := bad or (matrix12 /= old);
+                  when 6 => bad := bad or (matrix20 /= old);
+                  when 7 => bad := bad or (matrix21 /= old);
+                  when others => bad := bad or (matrix22 /= old);
+               end case;
+            end loop;
+            if bad then
+               report "gte_small: registered matrix operand differs from the combinational one" severity error;
+            end if;
+         end if;
+      end if;
+   end process;
+-- synthesis translate_on
 
    translate0 <= (others => '0') when (trCode(0) = "11") else signed(trQ(0)) when trValid(shadowValid, unsigned(trCode(0)), 0) else (others => '0');
    translate1 <= (others => '0') when (trCode(1) = "11") else signed(trQ(1)) when trValid(shadowValid, unsigned(trCode(1)), 1) else (others => '0');

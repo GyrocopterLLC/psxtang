@@ -5,6 +5,8 @@
 #   make -f test_psx_hw.mk
 #   DDR_SEED=1234 make -f test_psx_hw.mk          (repeat a DDR latency pattern, see test_psx_ddr_adapter.py)
 #   PSX_EXE=path/to/other.exe make -f test_psx_hw.mk
+#   CPU_VHD=$(PWD)/../src/psx/cpu.vhd make -f test_psx_hw.mk    (the original fetch path)
+#   PSX_WAVE=other.fst WAVE_ARGS='--include=*icpu*' make -f test_psx_hw.mk
 
 
 SIM ?= nvc
@@ -41,7 +43,10 @@ VHDL_SOURCES += $(PSX)/memorymux.vhd
 VHDL_SOURCES += $(PWD)/dpram_sim.vhd
 VHDL_SOURCES += $(PSX)/datacache.vhd
 VHDL_SOURCES += $(PSX)/divider.vhd
-VHDL_SOURCES += $(PSX)/cpu.vhd
+VHDL_SOURCES += $(PSX)/divider_lean.vhd
+# cpu_fastfetch.vhd: same entity as cpu.vhd, shorter fetch path (see its header). Match psxtang.gprj.
+CPU_VHD ?= $(PSX)/cpu_fastfetch.vhd
+VHDL_SOURCES += $(CPU_VHD)
 
 VHDL_SOURCES += $(PSX)/sio.vhd
 
@@ -71,7 +76,8 @@ VHDL_SOURCES += $(PSX)/gte/pGTEs.vhd
 VHDL_SOURCES += $(PSX)/gte/gte_mac0.vhd
 VHDL_SOURCES += $(PSX)/gte/gte_mac123s.vhd
 VHDL_SOURCES += $(PSX)/gte/gte_UNRDivide.vhd
-VHDL_SOURCES += $(PSX)/gte/gte_small.vhd
+GTE_VHD ?= $(PSX)/gte/gte_small.vhd
+VHDL_SOURCES += $(GTE_VHD)
 
 VHDL_SOURCES += $(PSX)/gpu/pGPU.vhd
 VHDL_SOURCES += $(PSX)/gpu/dpram_dif.vhd
@@ -86,7 +92,8 @@ VHDL_SOURCES += $(PSX)/gpu/gpu_line.vhd
 VHDL_SOURCES += $(PSX)/gpu/gpu_overlay.vhd
 VHDL_SOURCES += $(PSX)/gpu/gpu_reqVRAMwrap_dsp.vhd
 VHDL_SOURCES += $(PSX)/gpu/gpu_pixelpipeline.vhd
-VHDL_SOURCES += $(PSX)/gpu/gpu_poly.vhd
+POLY_VHD ?= $(PSX)/gpu/gpu_poly.vhd
+VHDL_SOURCES += $(POLY_VHD)
 VHDL_SOURCES += $(PSX)/gpu/gpu_rect.vhd
 VHDL_SOURCES += $(PSX)/gpu/gpu_videoout_async.vhd
 VHDL_SOURCES += $(PSX)/gpu/gpu_videoout_sync.vhd
@@ -101,7 +108,7 @@ VHDL_SOURCES += $(PWD)/hw_blackbox_stubs.vhd
 VHDL_SOURCES += $(PSX)/spu/spu_ram.vhd
 VHDL_SOURCES += $(PSX)/spu/spu_gauss.vhd
 VHDL_SOURCES += $(PSX)/spu/spu.vhd
-VHDL_SOURCES += $(PSX)/psx_top_wspu.vhd
+VHDL_SOURCES += $(PSX)/psx_top.vhd
 
 # VHDL copy of src/cdc_pulse.sv
 VHDL_SOURCES += $(PWD)/cdc_pulse.vhd
@@ -116,7 +123,8 @@ COCOTB_TEST_MODULES = test_psx_n00bdemo
 ifeq ($(SIM),nvc)
 COMPILE_ARGS ?= --relaxed
 # SIM_ARGS += --wave=psx_hw.fst --dump-arrays
-SIM_ARGS += --wave=psx_hw.fst --ieee-warnings=off --dump-arrays=128
+PSX_WAVE ?= psx_hw.fst
+SIM_ARGS += --wave=$(PSX_WAVE) --ieee-warnings=off --dump-arrays=128 $(WAVE_ARGS)
 endif
 
 include $(shell cocotb-config --makefiles)/Makefile.sim

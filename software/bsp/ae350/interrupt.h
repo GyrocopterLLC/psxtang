@@ -68,9 +68,38 @@ extern "C" {
 
 
 /*
+ * psxtang user interrupts
+ *
+ * The SoC's EXT_INT[15:0] inputs (AE350_EXT_INT_EN) are the PLIC's GP0..GP15 sources. The ones
+ * in use, as wired in top.sv:
+ */
+#define IRQ_USB1_SOURCE                                 IRQ_GP0_SOURCE  // EXT_INT[0], USB host port 1 DONE
+#define IRQ_USB2_SOURCE                                 IRQ_GP1_SOURCE  // EXT_INT[1], USB host port 2 DONE
+
+/*
+ * Handlers for the sources above. Define them in the application to replace the default
+ * handler (which prints a message); the PLIC claim and complete are done by mext_interrupt().
+ */
+extern void usb1_irq_handler(void);
+extern void usb2_irq_handler(void);
+
+/*
  * Machine external interrupt handler function declaration.
  */
 extern void mext_interrupt(unsigned int irq_source);
+
+/*
+ * Enable or disable one PLIC source. priority 1 (lowest) .. 7; a pending interrupt only
+ * preempts a running handler of lower priority.
+ */
+extern void irq_source_enable(unsigned int source, unsigned int priority);
+extern void irq_source_disable(unsigned int source);
+
+/*
+ * Turn machine external interrupts on or off at the CPU (mie.MEIE and mstatus.MIE).
+ */
+extern void irq_global_enable(void);
+extern void irq_global_disable(void);
 
 
 #ifdef __cplusplus

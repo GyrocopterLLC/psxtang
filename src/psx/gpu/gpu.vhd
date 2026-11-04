@@ -1496,7 +1496,8 @@ begin
       poly_div_result(i).quotient  <= div_result_array(i).quotient;
       poly_div_result(i).remainder <= div_result_array(i).remainder;
 
-      idivider : entity work.divider
+      -- divider_lean: identical outputs on every clock to divider.vhd, ~6% less logic
+      idivider : entity work.divider_lean
       port map
       (
          clk       => clk2x,

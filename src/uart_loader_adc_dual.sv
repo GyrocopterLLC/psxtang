@@ -102,6 +102,7 @@ logic        mem_rd_done_sysclk;
 logic [127:0] rd_data_mem;      // captured in the memory domain, read in sysclk after the done pulse
 logic        rd_timeout_mem;
 logic [15:0] mem_rd_timer;
+logic        mem_rd_timer_max;  // mem_rd_timer is 16'hFFFF (registered a count early, keeps the 16 bit AND off the rd_data_mem enables)
 
 typedef enum logic [1:0] {
     MEM_IDLE,
@@ -343,6 +344,7 @@ always_ff @(posedge mem_clk_i) begin
                 mem_addr_o <= rd_addr;
                 mem_rd_en_o <= 1;
                 mem_rd_timer <= '0;
+                mem_rd_timer_max <= 0;
             end
         end
         MEM_WRITE: begin
@@ -354,10 +356,11 @@ always_ff @(posedge mem_clk_i) begin
         // reads give up after 65536 cycles, so a stuck memory path still produces a reply
         MEM_READ: begin
             mem_rd_timer <= mem_rd_timer + 16'd1;
+            mem_rd_timer_max <= (mem_rd_timer == 16'hFFFE);
             if(!mem_busy_i) begin
                 mem_rd_en_o <= 0;
                 mem_write_state <= MEM_READ_WAIT;
-            end else if(&mem_rd_timer) begin
+            end else if(mem_rd_timer_max) begin
                 mem_rd_en_o <= 0;
                 rd_data_mem <= '0;
                 rd_timeout_mem <= 1;
@@ -367,12 +370,13 @@ always_ff @(posedge mem_clk_i) begin
         end
         MEM_READ_WAIT: begin
             mem_rd_timer <= mem_rd_timer + 16'd1;
+            mem_rd_timer_max <= (mem_rd_timer == 16'hFFFE);
             if(mem_rd_data_valid_i) begin
                 rd_data_mem <= mem_rd_data_i;
                 rd_timeout_mem <= 0;
                 mem_rd_done_memclk <= 1;
                 mem_write_state <= MEM_IDLE;
-            end else if(&mem_rd_timer) begin
+            end else if(mem_rd_timer_max) begin
                 rd_data_mem <= '0;
                 rd_timeout_mem <= 1;
                 mem_rd_done_memclk <= 1;

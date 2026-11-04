@@ -27,7 +27,7 @@ typedef struct _APB2SDRAM_RegDef {
 #define APB2SDRAM_FIFO_STATUS_WLEN(x)   ((x) & APB2SDRAM_FIFO_STATUS_WLEN_MASK)
 #define APB2SDRAM_FIFO_STATUS_RLEN(x)   (((x) & APB2SDRAM_FIFO_STATUS_RLEN_MASK) >> 8UL)
 
-// APB_PSX_CONTROL at offset 0x20
+// APB_PSX_CONTROL at offset 0x20 (64 byte window, 0x20..0x5F)
 #define PSX_CONTROL_BASE        _IO_(APB_EXT_BASE + 0x20UL)
 typedef struct _PSX_CONTROL_RegDef {
     volatile unsigned int CTRL;
@@ -36,6 +36,11 @@ typedef struct _PSX_CONTROL_RegDef {
     volatile unsigned int LOAD_ADDR;
     volatile unsigned int FILE_SIZE;
     volatile unsigned int STACK_PTR;
+    volatile unsigned int PAD1_STATE;   // buttons and controller type, port 1
+    volatile unsigned int PAD1_ANALOG;  // analog sticks, port 1
+    volatile unsigned int PAD2_STATE;
+    volatile unsigned int PAD2_ANALOG;
+    volatile unsigned int MEMCARD;      // memory card inserted / written flags
 } PSX_CONTROL_RegDef;
 
 #define PSX_CONTROL     ((PSX_CONTROL_RegDef *) PSX_CONTROL_BASE)
@@ -46,13 +51,61 @@ typedef struct _PSX_CONTROL_RegDef {
 #define PSX_CONTROL_CTRL_FASTBOOT       (0x00000008UL)
 #define PSX_CONTROL_CTRL_RAM8MB         (0x00000010UL)
 
+// PADn_STATE [15:0]: buttons, 1 = pressed, in the order the pad sends them
+#define PSX_PAD_SELECT                  (0x00000001UL)
+#define PSX_PAD_L3                      (0x00000002UL)
+#define PSX_PAD_R3                      (0x00000004UL)
+#define PSX_PAD_START                   (0x00000008UL)
+#define PSX_PAD_UP                      (0x00000010UL)
+#define PSX_PAD_RIGHT                   (0x00000020UL)
+#define PSX_PAD_DOWN                    (0x00000040UL)
+#define PSX_PAD_LEFT                    (0x00000080UL)
+#define PSX_PAD_L2                      (0x00000100UL)
+#define PSX_PAD_R2                      (0x00000200UL)
+#define PSX_PAD_L1                      (0x00000400UL)
+#define PSX_PAD_R1                      (0x00000800UL)
+#define PSX_PAD_TRIANGLE                (0x00001000UL)
+#define PSX_PAD_CIRCLE                  (0x00002000UL)
+#define PSX_PAD_CROSS                   (0x00004000UL)
+#define PSX_PAD_SQUARE                  (0x00008000UL)
+#define PSX_PAD_BUTTONS_MASK            (0x0000FFFFUL)
+
+// PADn_STATE [27:16]: what is plugged into the port (the core's joypad_t fields)
+#define PSX_PAD_PORT_ENABLE             (0x00010000UL)  // something is connected
+#define PSX_PAD_PORT_DIGITAL            (0x00020000UL)  // digital pad (SCPH-1080)
+#define PSX_PAD_PORT_ANALOG             (0x00040000UL)  // analog stick (SCPH-1110)
+#define PSX_PAD_PORT_MOUSE              (0x00080000UL)
+#define PSX_PAD_PORT_GUNCON             (0x00100000UL)
+#define PSX_PAD_PORT_NEGCON             (0x00200000UL)
+#define PSX_PAD_PORT_JUSTIFIER          (0x00400000UL)
+#define PSX_PAD_PORT_DUALSHOCK          (0x00800000UL)
+#define PSX_PAD_PORT_STICK              (0x01000000UL)
+#define PSX_PAD_PORT_POPN               (0x02000000UL)
+#define PSX_PAD_WHEEL_MAP               (0x04000000UL)
+#define PSX_PAD_TOGGLE_DS               (0x08000000UL)  // DualShock analog button
+#define PSX_PAD_TYPE_MASK               (0x0FFF0000UL)
+
+// MEMCARD: [1:0] card inserted (rw), [9:8] card written by the PSX since cleared (write 1 to clear).
+// The card images are 128 KB raw .mcd files in DDR3, read and written directly by the AE350 (through the
+// data cache: clean after loading, invalidate before saving).
+#define PSX_MEMCARD1_DDR_ADDR           (0x08100000UL)
+#define PSX_MEMCARD2_DDR_ADDR           (0x08200000UL)
+#define PSX_MEMCARD_SIZE                (0x00020000UL)
+#define PSX_MEMCARD_INSERTED(n)         (1UL << ((n) - 1))      // n = 1, 2
+#define PSX_MEMCARD_WRITTEN(n)          (1UL << ((n) + 7))
+
+// PADn_ANALOG: signed axes, 0 = centre
+#define PSX_PAD_ANALOG(lx, ly, rx, ry)  (((uint32_t)(uint8_t)(lx)) | ((uint32_t)(uint8_t)(ly) << 8) | \
+                                         ((uint32_t)(uint8_t)(rx) << 16) | ((uint32_t)(uint8_t)(ry) << 24))
+
 // *** AHB Peripherals ***
 
 // SD card interface is at offset 0x00. Not defined here, it's over in sd/diskiodrvr.h
 
-// USB Port 1 at offset 0x1000
+// USB Port 1 at offset 0x1000, port 2 at 0x2000. DONE interrupts: IRQ_USB1_SOURCE / IRQ_USB2_SOURCE
+// (bsp/ae350/interrupt.h)
 #define USB1_BASE               _IO_(AHB_EXT_BASE + 0x1000UL)
-#define USB2_BASE               _IO_(AHB_EXT_BASE + 0x2000UL) // not yet implemented!
+#define USB2_BASE               _IO_(AHB_EXT_BASE + 0x2000UL)
 typedef struct _USB_RegDef {
     volatile unsigned int CTRL;
     volatile unsigned int STATUS;

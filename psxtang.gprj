@@ -95,10 +95,12 @@
         <File path="src/psx/cd_top.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/cd_xa.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/cd_xa_zigzag.vhd" type="file.vhdl" enable="1"/>
-        <File path="src/psx/cpu.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/cpu.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/cpu_calcResult_dsp.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/cpu_fastfetch.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/datacache.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/divider.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/divider_lean.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dma.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_dif.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/psx/dpram_joypad.vhd" type="file.vhdl" enable="1"/>
@@ -150,8 +152,8 @@
         <File path="src/psx/memorymux.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/pJoypad.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/psx_ddr_adapter_cdc.vhd" type="file.vhdl" enable="1"/>
-        <File path="src/psx/psx_top.vhd" type="file.vhdl" enable="0"/>
-        <File path="src/psx/psx_top_wspu.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/psx_top_old.vhd" type="file.vhdl" enable="0"/>
+        <File path="src/psx/psx_top.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/savestate_stub.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/savestates.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/sio.vhd" type="file.vhdl" enable="1"/>
@@ -164,7 +166,7 @@
         <File path="src/simple_gpio.vhd" type="file.vhdl" enable="0"/>
         <File path="src/mem_load_testing.cst" type="file.cst" enable="1"/>
         <File path="src/mem_load_testing.sdc" type="file.sdc" enable="1"/>
-        <File path="src/cpu_startup.rao" type="file.gao" enable="1"/>
+        <File path="src/cpu_startup.rao" type="file.gao" enable="0"/>
         <File path="src/cpu_startup_and_rams.rao" type="file.gao" enable="0"/>
         <File path="src/ddr3_inspection.rao" type="file.gao" enable="0"/>
         <File path="src/gpu_inspection.rao" type="file.gao" enable="0"/>

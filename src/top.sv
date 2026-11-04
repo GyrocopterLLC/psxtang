@@ -79,9 +79,6 @@ output              TEST_DDR3_INIT_DONE
 
 `default_nettype none
 
-assign USB2_P = 1'bz;
-assign USB2_N = 1'bz;
-
 //assign USB1_P_CLONE = USB1_P;
 //assign USB1_N_CLONE = USB1_N;
 
@@ -227,6 +224,17 @@ logic               apb_psx_control_psel;
 logic   [31:0]      apb_psx_control_prdata;
 logic               apb_psx_control_pslverr;
 logic               apb_psx_control_pready;
+logic   [6:0]       apb_psx_control_paddr;  // APB_PADDR - 0x20: offset within its 64 byte window
+logic   [31:0]      pad1_state;             // controller ports, APB_PCLK domain (see apb_psx_control.sv)
+logic   [31:0]      pad1_analog;
+logic   [31:0]      pad2_state;
+logic   [31:0]      pad2_analog;
+logic               memcard1_available;     // APB_PCLK domain, from apb_psx_control
+logic               memcard2_available;
+logic               memcard1_written_psx;   // psx_clk2x pulse per PSX write to the card data
+logic               memcard2_written_psx;
+logic               memcard1_written_apb;   // the same, in APB_PCLK
+logic               memcard2_written_apb;
 
 // PSX video
 logic               psx_vsync, psx_hsync, psx_de, psx_ce;
@@ -262,23 +270,26 @@ logic   [ 9:0]      cy; // currently outputting y coordinate
 
 // super easy APB address mapping
 // and control signal routing based on the active PSEL, with a default fallback
+//
+// PREADY and PSLVERR are constants. Both slaves are zero wait state (they raise PREADY in the first
+// access phase cycle of every transfer and never signal an error), so this is what the AE350 saw
+// before. Inside the AE350 PREADY reaches the EXTS AHB outputs combinationally, so a decoded PREADY
+// put this mux in series with the SD card controller in one ahb_clk cycle (the worst ahb_clk paths).
+// A slave that needs wait states or errors has to bring the decode back.
+assign APB_PREADY  = 1'b1;
+assign APB_PSLVERR = 1'b0;
+
 always_comb begin
     apb2sdram_psel = 0;
     apb_psx_control_psel = 0;
     if(APB_PSEL && (APB_PADDR[7:5] == 3'b000)) begin // APB2SDRAM at offset 0x00
         apb2sdram_psel = 1;
         APB_PRDATA = apb2sdram_prdata;
-        APB_PSLVERR = apb2sdram_pslverr;
-        APB_PREADY = apb2sdram_pready;
-    end else if(APB_PSEL && (APB_PADDR[7:5] == 3'b001)) begin // APB_PSX_CONTROL at offset 0x20
+    end else if(APB_PSEL && (APB_PADDR[7:5] == 3'b001 || APB_PADDR[7:5] == 3'b010)) begin // APB_PSX_CONTROL at offset 0x20..0x5F
         apb_psx_control_psel = 1;
         APB_PRDATA = apb_psx_control_prdata;
-        APB_PSLVERR = apb_psx_control_pslverr;
-        APB_PREADY = apb_psx_control_pready;
     end else begin
         APB_PRDATA = 32'h0;
-        APB_PSLVERR = 1'b0;
-        APB_PREADY = 1'b1;
     end
 end
 
@@ -308,8 +319,8 @@ logic               sd_stall;       // sd controller output
 logic               sd_ack;         // sd controller output
 logic   [31:0]      sd_rdata;       // sd controller output
 
-// EXTS wishbone bus from ahb2wb, shared by the SD controller (offset 0x0000) and the USB host
-// (offset 0x1000)
+// EXTS wishbone bus from ahb2wb, shared by the SD controller (offset 0x0000) and the USB hosts
+// (port 1 at offset 0x1000, port 2 at 0x2000)
 logic               exts_wb_cyc;
 logic               exts_wb_stb;
 logic               exts_wb_we;
@@ -329,6 +340,15 @@ logic               usb_stall;
 logic               usb_ack;
 logic   [31:0]      usb_rdata;
 logic               usb_irq;
+logic               usb2_cyc;
+logic               usb2_stb;
+logic               usb2_stall;
+logic               usb2_ack;
+logic   [31:0]      usb2_rdata;
+logic               usb2_irq;
+
+// AE350 user interrupts (PLIC sources GP0..GP15 for EXT_INT[0..15])
+logic   [15:0]      ext_int;
 
 logic               rv_mem_busy; // RISC-V memory bus
 logic               rv_mem_wren;
@@ -583,6 +603,8 @@ RiscV_AE350_SOC_Top u_riscv(
     .APB_PSTRB,
     .APB_PCLK,
     .APB_PRSTN,
+
+    .EXT_INT(ext_int),
 
     .CORE_CLK,
     .DDR_CLK,
@@ -871,33 +893,53 @@ ahb2wb_pipelined #(.AW(32), .DW(32)) u_ahb2wb (
     .data_i(exts_wb_rdata)
 );
 
-// EXTS address decode: bit 12 selects the USB host. The bridge passes read addresses straight
+// EXTS address decode: bits [13:12] select the target, 0 SD card, 1 USB port 1, 2 USB port 2
+// (3 is unused and goes to the SD controller). The bridge passes read addresses straight
 // through from HADDR, so the address can already show the next access when the ack comes back;
 // the target is latched when the request is accepted and ack / read data are routed by it.
-logic exts_addr_usb;
-logic exts_route_usb = 1'b0;
-assign exts_addr_usb = sd_ahb_bus_addr[12];
+localparam logic [1:0] EXTS_SD = 2'd0, EXTS_USB1 = 2'd1, EXTS_USB2 = 2'd2;
+logic [1:0] exts_addr_sel;
+logic [1:0] exts_route = EXTS_SD;
+assign exts_addr_sel = (sd_ahb_bus_addr[13:12] == 2'd3) ? EXTS_SD : sd_ahb_bus_addr[13:12];
 
 always_ff @(posedge EXTS_HCLK)
     if (exts_wb_stb && !exts_wb_stall)
-        exts_route_usb <= exts_addr_usb;
+        exts_route <= exts_addr_sel;
 
-assign sd_stb   = exts_wb_stb && !exts_addr_usb;
-assign sd_cyc   = exts_wb_cyc && (exts_wb_stb ? !exts_addr_usb : !exts_route_usb);
+// cyc follows the addressed target while a request is offered, then the routed one
+logic [1:0] exts_cyc_target;
+assign exts_cyc_target = exts_wb_stb ? exts_addr_sel : exts_route;
+
+assign sd_stb   = exts_wb_stb && (exts_addr_sel == EXTS_SD);
+assign sd_cyc   = exts_wb_cyc && (exts_cyc_target == EXTS_SD);
 assign sd_we    = exts_wb_we;
 assign sd_wdata = exts_wb_wdata;
 assign sd_sel   = exts_wb_sel;
 
-assign usb_stb  = exts_wb_stb && exts_addr_usb;
-assign usb_cyc  = exts_wb_cyc && (exts_wb_stb ? exts_addr_usb : exts_route_usb);
+assign usb_stb  = exts_wb_stb && (exts_addr_sel == EXTS_USB1);
+assign usb_cyc  = exts_wb_cyc && (exts_cyc_target == EXTS_USB1);
+assign usb2_stb = exts_wb_stb && (exts_addr_sel == EXTS_USB2);
+assign usb2_cyc = exts_wb_cyc && (exts_cyc_target == EXTS_USB2);
 
-assign exts_wb_stall = exts_addr_usb  ? usb_stall : sd_stall;
-assign exts_wb_ack   = exts_route_usb ? usb_ack   : sd_ack;
-assign exts_wb_rdata = exts_route_usb ? usb_rdata : sd_rdata;
+always_comb begin
+    case (exts_addr_sel)
+        EXTS_USB1: exts_wb_stall = usb_stall;
+        EXTS_USB2: exts_wb_stall = usb2_stall;
+        default:   exts_wb_stall = sd_stall;
+    endcase
+    case (exts_route)
+        EXTS_USB1: begin exts_wb_ack = usb_ack;  exts_wb_rdata = usb_rdata;  end
+        EXTS_USB2: begin exts_wb_ack = usb2_ack; exts_wb_rdata = usb2_rdata; end
+        default:   begin exts_wb_ack = sd_ack;   exts_wb_rdata = sd_rdata;   end
+    endcase
+end
+
+// USB host DONE interrupts to the AE350 PLIC: EXT_INT[0] (GP0) port 1, EXT_INT[1] (GP1) port 2
+assign ext_int = {14'd0, usb2_irq, usb_irq};
 
 assign sd_addr = sd_ahb_bus_addr[4:2]; // 3 bit address, and word-aligned. So we should drop the two lowest bits.
 
-// USB 1.1 host (registers at EXTS offset 0x1000, see usb_host_wb.sv)
+// USB 1.1 hosts (registers at EXTS offset 0x1000 and 0x2000, see usb_host_wb.sv)
 pll_usb u_pll_usb(
     .clkin(CLK),            //input  clkin
     .init_clk(CLK),         //input  init_clk
@@ -923,11 +965,29 @@ usb_host_wb #(.USB_CLK_MHZ(48)) u_usb_host (
     .wb_stall_o(usb_stall),
     .wb_ack_o(usb_ack),
     .wb_dat_o(usb_rdata),
-    .irq_o(usb_irq),        // not connected to the AE350 yet; poll the IRQ register
+    .irq_o(usb_irq),
     .usb_clk_i(usb_clk),
     .usb_rst_i(usb_rst),
     .usb_dp_io(USB1_P),
     .usb_dn_io(USB1_N)
+);
+
+usb_host_wb #(.USB_CLK_MHZ(48)) u_usb_host2 (
+    .wb_clk_i(EXTS_HCLK),
+    .wb_rst_i(~EXTS_HRSTN),
+    .wb_cyc_i(usb2_cyc),
+    .wb_stb_i(usb2_stb),
+    .wb_we_i(exts_wb_we),
+    .wb_adr_i(sd_ahb_bus_addr[4:0]),
+    .wb_dat_i(exts_wb_wdata),
+    .wb_stall_o(usb2_stall),
+    .wb_ack_o(usb2_ack),
+    .wb_dat_o(usb2_rdata),
+    .irq_o(usb2_irq),
+    .usb_clk_i(usb_clk),
+    .usb_rst_i(usb_rst),
+    .usb_dp_io(USB2_P),
+    .usb_dn_io(USB2_N)
 );
 
 IOBUF u_iobuf_sd_cmd
@@ -1045,7 +1105,7 @@ apb_psx_control u_apb_psx_control
     .APB_PRSTN,
     .APB_PENABLE,
     .APB_PSEL(apb_psx_control_psel),
-    .APB_PADDR(APB_PADDR[4:0]),
+    .APB_PADDR(apb_psx_control_paddr[5:0]),
     .APB_PPROT,
     .APB_PWRITE,
     .APB_PSTRB,
@@ -1063,8 +1123,38 @@ apb_psx_control u_apb_psx_control
     .exe_file_size_o(exe_file_size),
     .exe_stackpointer_o(exe_stackpointer),
     .fastboot_o(fastboot),
-    .ram8mb_o(ram8mb)
+    .ram8mb_o(ram8mb),
+    .pad1_state_o(pad1_state),
+    .pad1_analog_o(pad1_analog),
+    .pad2_state_o(pad2_state),
+    .pad2_analog_o(pad2_analog),
+    .memcard1_available_o(memcard1_available),
+    .memcard2_available_o(memcard2_available),
+    .memcard1_written_i(memcard1_written_apb),
+    .memcard2_written_i(memcard2_written_apb)
 );
+
+// PSX card writes to the APB side's dirty flags. A card save writes one byte at a time over the serial
+// link, tens of microseconds apart, so the toggle based cdc_pulse cannot see two writes merge.
+cdc_pulse u_mc1_written_cdc
+(
+    .rstn_i(APB_PRSTN),
+    .clk_src_i(psx_clk2x),
+    .clk_dest_i(APB_PCLK),
+    .pulse_src_i(memcard1_written_psx),
+    .pulse_dest_o(memcard1_written_apb)
+);
+
+cdc_pulse u_mc2_written_cdc
+(
+    .rstn_i(APB_PRSTN),
+    .clk_src_i(psx_clk2x),
+    .clk_dest_i(APB_PCLK),
+    .pulse_src_i(memcard2_written_psx),
+    .pulse_dest_o(memcard2_written_apb)
+);
+
+assign apb_psx_control_paddr = APB_PADDR[6:0] - 7'h20;
 
 `ifdef DISABLE_PSX
 assign isPaused = '0;
@@ -1097,6 +1187,8 @@ assign psx_interlace = '0;
 assign psx_r = '0;
 assign psx_g = '0;
 assign psx_b = '0;
+assign memcard1_written_psx = 1'b0;
+assign memcard2_written_psx = 1'b0;
 `else
 
 typedef struct {
@@ -1137,6 +1229,102 @@ typedef struct {
 } joypad_t;
 
 joypad_t joyinput = '{0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+
+// Controller ports 1 and 2 from apb_psx_control. The registers are static levels written by the
+// AE350, so a two flop synchronizer per bit is enough: a bit caught mid-change is right a cycle
+// later, long before the pad protocol samples it.
+logic [31:0] pad1_state_m, pad1_state_s, pad1_analog_m, pad1_analog_s;
+logic [31:0] pad2_state_m, pad2_state_s, pad2_analog_m, pad2_analog_s;
+
+always_ff @(posedge psx_clk1x) begin
+    pad1_state_m <= pad1_state;
+    pad1_state_s <= pad1_state_m;
+    pad1_analog_m <= pad1_analog;
+    pad1_analog_s <= pad1_analog_m;
+    pad2_state_m <= pad2_state;
+    pad2_state_s <= pad2_state_m;
+    pad2_analog_m <= pad2_analog;
+    pad2_analog_s <= pad2_analog_m;
+end
+
+// unpack into the core's joypad record (field layout in apb_psx_control.sv)
+joypad_t joypad1_in, joypad2_in;
+
+// memory card "inserted" bits (static levels from apb_psx_control) into the joypad's clk1x domain
+logic memcard1_available_m, memcard1_available_s, memcard2_available_m, memcard2_available_s;
+always_ff @(posedge psx_clk1x) begin
+    memcard1_available_m <= memcard1_available;
+    memcard1_available_s <= memcard1_available_m;
+    memcard2_available_m <= memcard2_available;
+    memcard2_available_s <= memcard2_available_m;
+end
+always_comb begin
+    joypad1_in.PadPortEnable  = pad1_state_s[16];
+    joypad1_in.PadPortDigital = pad1_state_s[17];
+    joypad1_in.PadPortAnalog  = pad1_state_s[18];
+    joypad1_in.PadPortMouse   = pad1_state_s[19];
+    joypad1_in.PadPortGunCon  = pad1_state_s[20];
+    joypad1_in.PadPortNeGcon  = pad1_state_s[21];
+    joypad1_in.PadPortJustif  = pad1_state_s[22];
+    joypad1_in.PadPortDS      = pad1_state_s[23];
+    joypad1_in.PadPortStick   = pad1_state_s[24];
+    joypad1_in.PadPortPopn    = pad1_state_s[25];
+    joypad1_in.WheelMap       = pad1_state_s[26];
+    joypad1_in.ToggleDS       = pad1_state_s[27];
+    joypad1_in.KeySelect      = pad1_state_s[0];
+    joypad1_in.KeyL3          = pad1_state_s[1];
+    joypad1_in.KeyR3          = pad1_state_s[2];
+    joypad1_in.KeyStart       = pad1_state_s[3];
+    joypad1_in.KeyUp          = pad1_state_s[4];
+    joypad1_in.KeyRight       = pad1_state_s[5];
+    joypad1_in.KeyDown        = pad1_state_s[6];
+    joypad1_in.KeyLeft        = pad1_state_s[7];
+    joypad1_in.KeyL2          = pad1_state_s[8];
+    joypad1_in.KeyR2          = pad1_state_s[9];
+    joypad1_in.KeyL1          = pad1_state_s[10];
+    joypad1_in.KeyR1          = pad1_state_s[11];
+    joypad1_in.KeyTriangle    = pad1_state_s[12];
+    joypad1_in.KeyCircle      = pad1_state_s[13];
+    joypad1_in.KeyCross       = pad1_state_s[14];
+    joypad1_in.KeySquare      = pad1_state_s[15];
+    joypad1_in.Analog1X       = pad1_analog_s[7:0];
+    joypad1_in.Analog1Y       = pad1_analog_s[15:8];
+    joypad1_in.Analog2X       = pad1_analog_s[23:16];
+    joypad1_in.Analog2Y       = pad1_analog_s[31:24];
+
+    joypad2_in.PadPortEnable  = pad2_state_s[16];
+    joypad2_in.PadPortDigital = pad2_state_s[17];
+    joypad2_in.PadPortAnalog  = pad2_state_s[18];
+    joypad2_in.PadPortMouse   = pad2_state_s[19];
+    joypad2_in.PadPortGunCon  = pad2_state_s[20];
+    joypad2_in.PadPortNeGcon  = pad2_state_s[21];
+    joypad2_in.PadPortJustif  = pad2_state_s[22];
+    joypad2_in.PadPortDS      = pad2_state_s[23];
+    joypad2_in.PadPortStick   = pad2_state_s[24];
+    joypad2_in.PadPortPopn    = pad2_state_s[25];
+    joypad2_in.WheelMap       = pad2_state_s[26];
+    joypad2_in.ToggleDS       = pad2_state_s[27];
+    joypad2_in.KeySelect      = pad2_state_s[0];
+    joypad2_in.KeyL3          = pad2_state_s[1];
+    joypad2_in.KeyR3          = pad2_state_s[2];
+    joypad2_in.KeyStart       = pad2_state_s[3];
+    joypad2_in.KeyUp          = pad2_state_s[4];
+    joypad2_in.KeyRight       = pad2_state_s[5];
+    joypad2_in.KeyDown        = pad2_state_s[6];
+    joypad2_in.KeyLeft        = pad2_state_s[7];
+    joypad2_in.KeyL2          = pad2_state_s[8];
+    joypad2_in.KeyR2          = pad2_state_s[9];
+    joypad2_in.KeyL1          = pad2_state_s[10];
+    joypad2_in.KeyR1          = pad2_state_s[11];
+    joypad2_in.KeyTriangle    = pad2_state_s[12];
+    joypad2_in.KeyCircle      = pad2_state_s[13];
+    joypad2_in.KeyCross       = pad2_state_s[14];
+    joypad2_in.KeySquare      = pad2_state_s[15];
+    joypad2_in.Analog1X       = pad2_analog_s[7:0];
+    joypad2_in.Analog1Y       = pad2_analog_s[15:8];
+    joypad2_in.Analog2X       = pad2_analog_s[23:16];
+    joypad2_in.Analog2Y       = pad2_analog_s[31:24];
+end
 
 psx_top upsx
 (
@@ -1262,7 +1450,7 @@ psx_top upsx
     .memcard2_load(1'b0),
     .memcard_save(1'b0),
     .memcard1_mounted(1'b0),
-    .memcard1_available(1'b0),
+    .memcard1_available(memcard1_available_s),
     .memcard1_rd(),
     .memcard1_wr(),
     .memcard1_lba(),
@@ -1272,7 +1460,7 @@ psx_top upsx
     .memcard1_dataIn(16'h0),
     .memcard1_dataOut(),
     .memcard2_mounted(1'b0),
-    .memcard2_available(1'b0),
+    .memcard2_available(memcard2_available_s),
     .memcard2_rd(),
     .memcard2_wr(),
     .memcard2_lba(),
@@ -1281,6 +1469,8 @@ psx_top upsx
     .memcard2_addr(9'h0),
     .memcard2_dataIn(16'h0),
     .memcard2_dataOut(),
+    .memcard1_written(memcard1_written_psx),
+    .memcard2_written(memcard2_written_psx),
 
     .videoout_on(1'b1),
     .isPal(1'b0),
@@ -1305,8 +1495,8 @@ psx_top upsx
     .video_frameindex(),
 
     .DSAltSwitchMode(1'b0),
-    .joypad1(joyinput),
-    .joypad2(joyinput),
+    .joypad1(joypad1_in),
+    .joypad2(joypad2_in),
     .joypad3(joyinput),
     .joypad4(joyinput),
     .multitap(1'b0),

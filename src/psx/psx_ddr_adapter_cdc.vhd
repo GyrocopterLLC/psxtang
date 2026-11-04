@@ -85,6 +85,10 @@ architecture arch of psx_ddr_adapter_cdc is
     signal wfifo_empty              : std_logic;
     signal wfifo_rden               : std_logic := '0';
     signal wr_slot_free             : std_logic := '0';
+    -- one write parked between the FIFO and the outputs while the controller is busy, so the FIFO
+    -- pop does not depend on ddr_busy_i (that path ran through the FIFO's pointer and empty logic)
+    signal skid_valid               : std_logic := '0';
+    signal skid_data                : std_logic_vector(128+32+15 downto 0) := (others => '0');
 
     signal ddr_adapter_state       : tDdrAdapterState := IDLE;
     attribute syn_encoding: string;
@@ -318,8 +322,10 @@ end process;
 -- a write on the outputs must stay there until the controller takes it
 wr_slot_free <= '1' when (ddr_wr_en_o = '0' or ddr_busy_i = '0') else '0';
 
--- combinational pop: Q shows the head entry while not empty, and moves on after this pop
-wfifo_rden <= '1' when (ddr_adapter_state = IDLE and wr_slot_free = '1' and wfifo_empty = '0'
+-- combinational pop: Q shows the head entry while not empty, and moves on after this pop.
+-- It goes to the outputs if they are free this cycle, else to the skid register, so the pop only
+-- needs the skid register to be empty (registered), not ddr_busy_i.
+wfifo_rden <= '1' when (ddr_adapter_state = IDLE and skid_valid = '0' and wfifo_empty = '0'
                         and ddr_rd_en = '0' and ddr_rd_en_latched = '0') else '0';
 
 process (ddr_clk_i, rstn_i) begin
@@ -332,6 +338,7 @@ process (ddr_clk_i, rstn_i) begin
         ddr_byte_enable_o <= (others => '0');
         ddr_wr_data_o <= (others => '0');
         ddr_rd_en_latched <= '0';
+        skid_valid <= '0';
     else
         if(rising_edge(ddr_clk_i)) then
 
@@ -352,8 +359,15 @@ process (ddr_clk_i, rstn_i) begin
                     --    ddr_adapter_state <= WRITE;
                     if (wr_slot_free = '1') then
                         ddr_wr_en_o <= '0';
-                        if (ddr_rd_en = '1' or ddr_rd_en_latched = '1') then
-                            -- reads wait for the write on the outputs, then go first
+                        if (skid_valid = '1') then
+                            -- a parked write is older than a pending read and than the FIFO head
+                            ddr_byte_enable_o <= skid_data(128+32+15 downto 128+32);
+                            ddr_addr_o <= skid_data(128+31 downto 128);
+                            ddr_wr_data_o <= skid_data(127 downto 0);
+                            ddr_wr_en_o <= '1';
+                            skid_valid <= '0';
+                        elsif (ddr_rd_en = '1' or ddr_rd_en_latched = '1') then
+                            -- reads wait for the writes ahead of them, then go first
                             ddr_rd_en_latched <= '0';
                             ddr_addr_o <= psx_addr;
                             ddr_rd_en_o <= '1';
@@ -364,6 +378,10 @@ process (ddr_clk_i, rstn_i) begin
                             ddr_wr_data_o <= wfifo_data_out(127 downto 0);
                             ddr_wr_en_o <= '1';
                         end if;
+                    elsif (wfifo_rden = '1') then
+                        -- the outputs still hold a write the controller has not taken: park this one
+                        skid_data <= wfifo_data_out;
+                        skid_valid <= '1';
                     end if;
 
                 --when WRITE =>

@@ -19,6 +19,8 @@ SRC_DIRS := \
 ./config 			\
 ./fatfs				\
 ./sd				\
+./drivers			\
+./usb				\
 
 BSP_DIRS := \
 $(BSP_DIR)/ae350 	\
@@ -44,6 +46,17 @@ BSP_C_OBJS := $(BSP_C_SRCS:$(BSP_DIR)/%=$(BUILD_DIR)/bsp/%.o)
 BSP_CC_OBJS := $(BSP_CC_SRCS:$(BSP_DIR)/%=$(BUILD_DIR)/bsp/%.o)
 BSP_OBJS := $(BSP_ASM_OBJS) $(BSP_C_OBJS) $(BSP_CC_OBJS)
 
+# TinyUSB host stack, from the submodule (configured by usb/tusb_config.h)
+TUSB_DIR := ../tinyusb/src
+TUSB_SRCS := \
+$(TUSB_DIR)/tusb.c \
+$(TUSB_DIR)/common/tusb_fifo.c \
+$(TUSB_DIR)/host/usbh.c \
+$(TUSB_DIR)/host/hub.c \
+$(TUSB_DIR)/class/hid/hid_host.c \
+
+TUSB_OBJS := $(TUSB_SRCS:$(TUSB_DIR)/%=$(BUILD_DIR)/tinyusb/%.o)
+
 
 # String substitution (suffix version without %).
 # As an example, ./build/hello.cpp.o turns into ./build/hello.cpp.d
@@ -51,12 +64,14 @@ DEPS := $(OBJS:.o=.d)
 BSP_DEPS := $(BSP_ASM_OBJS:.o=.d)
 BSP_DEPS += $(BSP_C_OBJS:.o=.d)
 BSP_DEPS += $(BSP_CC_OBJS:.o=.d)
+TUSB_DEPS := $(TUSB_OBJS:.o=.d)
 
 
 # Every folder in ./src will need to be passed to GCC so that it can find header files
 INC_DIRS := $(shell find $(SRC_DIRS) -type d)
 INC_DIRS += $(shell find $(BSP_DIRS) -type d)
 # Add a prefix to INC_DIRS. So moduleA would become -ImoduleA. GCC understands this -I flag
+INC_DIRS += $(TUSB_DIR)
 INC_FLAGS := $(addprefix -I,$(INC_DIRS))
 
 # INC_FLAGS += -Ifreertos/portable/GCC/RISC-V/chip_specific_extensions/Andes_V5_RV32RV64
@@ -96,10 +111,10 @@ LDSAG_OUT = $(BUILD_DIR)/$(notdir $(SAG_FILE:.sag=.ld))
 all: $(TARGET_EXEC).adx secondary-outputs
 
 # Tool invocations
-$(TARGET_EXEC).adx: $(OBJS) $(BSP_OBJS) $(USER_OBJS) $(LDSAG_OUT)
+$(TARGET_EXEC).adx: $(OBJS) $(BSP_OBJS) $(TUSB_OBJS) $(USER_OBJS) $(LDSAG_OUT)
 	@echo 'Building target: $@'
 	@echo 'Invoking: Andes C Linker'
-	$(CROSS_COMPILE)gcc -Og -nostartfiles -static -T"$(LDSAG_OUT)" -Wl,--gc-sections -Wl,-Map,$(MAPFILE_OUTPUTS) -o "$(TARGET_EXEC).adx" $(OBJS) $(BSP_OBJS) $(USER_OBJS) $(LIBS)
+	$(CROSS_COMPILE)gcc -Og -nostartfiles -static -T"$(LDSAG_OUT)" -Wl,--gc-sections -Wl,-Map,$(MAPFILE_OUTPUTS) -o "$(TARGET_EXEC).adx" $(OBJS) $(BSP_OBJS) $(TUSB_OBJS) $(USER_OBJS) $(LIBS)
 	@echo 'Finished building target: $@'
 	@echo ' '
 
@@ -155,6 +170,12 @@ $(BSP_C_OBJS) : $(BUILD_DIR)/bsp/%.o : $(BSP_DIR)/%
 	$(shell mkdir -p $(dir $@))
 	$(CC) $(CFLAGS) -MF"$(@:%.o=%.d)" -MT"$(@:%.o=%.d) $(@:%.o=%.o)" -o "$@" "$<"
 
+# tinyusb c source
+$(TUSB_OBJS) : $(BUILD_DIR)/tinyusb/%.o : $(TUSB_DIR)/%
+	@echo "Building C file: $<"
+	$(shell mkdir -p $(dir $@))
+	$(CC) $(CFLAGS) -MF"$(@:%.o=%.d)" -MT"$(@:%.o=%.d) $(@:%.o=%.o)" -o "$@" "$<"
+
 # bsp c++ source
 # $(BSP_CC_OBJS) : $(BUILD_DIR)/bsp/%.o : $(BSP_DIR)/%
 # 	@echo "CXX $<"
@@ -190,5 +211,5 @@ clean:
 
 secondary-outputs: $(SYMBOL_OUTPUTS) $(READELF_OUTPUTS) $(OBJDUMP_OUTPUTS) $(OBJCOPY_OUTPUTS) $(SIZE_OUTPUTS)
 
--include $(DEPS) $(BSP_DEPS)
+-include $(DEPS) $(BSP_DEPS) $(TUSB_DEPS)
 

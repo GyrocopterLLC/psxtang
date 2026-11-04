@@ -40,6 +40,10 @@
 #include <stdint.h>
 #include "ff.h"
 #include "diskio.h"
+#include "apb2sdram.h"
+#include "psx_control.h"
+#include "psx_intf.h"
+#include "usb_app.h"
 
 typedef enum {
 	ASZ_None = '\0',
@@ -102,7 +106,10 @@ void psxinit(void);
 int mkdir_p_vramdumps(); // create a folder, skip if exists
 int mkdir_p_sdramdumps(); // create a folder, skip if exists
 
-void test_usb(); // sends a few packets once a device is connected
+void usb_host_console(void);
+void load_exe(const char* filename);
+void memcard_load(unsigned card, const char* filename);
+void memcard_save(unsigned card, const char* filename);
 
 // GPIO callback event
 void gpio_callback(uint32_t event)
@@ -246,6 +253,10 @@ int main(void)
 			" write [address] [value]      - write [value] to [address]\n"
 			" dump [address]               - hex dump bytes + ASCII starting at [address]\n"
 			" sync                         - synchronize with main memory\n"
+			" usbhost                      - run the USB host stack, print HID reports (any key stops)\n"
+			" loadexe [file]               - load a PS-X EXE from the SD card and boot it\n"
+			" mcload [1|2] [file]          - load a 128 KB .mcd memory card image and insert it\n"
+			" mcsave [1|2] [file]          - save memory card 1 or 2 to a file on the SD card\n"
 			"\n"
 			"NOTE: [address], [num] and [value] are 32-bit hexadecimal numbers without prefix.\n"
 			"      If less than 8 hex chars are entered the remaining MSBs are filled with zeros.\n"
@@ -838,8 +849,24 @@ int main(void)
             }
 
         }
-        else if (!strcmp(command, "testusb")) {
-            test_usb();
+        else if (!strcmp(command, "usbhost")) {
+            usb_host_console();
+        }
+        else if (!strcmp(command, "mcload") || !strcmp(command, "mcsave")) {
+            if ((arg0 == NULL) || (arg1 == NULL) || (strcmp(arg0, "1") && strcmp(arg0, "2"))) {
+                printf("Usage: %s <1|2> <filename>\n", command);
+            } else if (!strcmp(command, "mcload")) {
+                memcard_load((unsigned)(arg0[0] - '0'), arg1);
+            } else {
+                memcard_save((unsigned)(arg0[0] - '0'), arg1);
+            }
+        }
+        else if (!strcmp(command, "loadexe")) {
+            if (arg0 == NULL) {
+                printf("Insufficient arguments. Usage:\nloadexe <filename>\n");
+            } else {
+                load_exe(arg0);
+            }
         }
     	else {
     		printf("Invalid command. Type 'help' to see all commands.\n");
@@ -1669,63 +1696,146 @@ int mkdir_p_sdramdumps() {
 }
 
 
-void test_usb() {
-    volatile uint32_t* usb_ctrl     = (uint32_t*)(0xE8001000);
-    volatile uint32_t* usb_status   = (uint32_t*)(0xE8001004);
-    volatile uint32_t* usb_irq      = (uint32_t*)(0xE8001008);
-    volatile uint32_t* usb_xfer     = (uint32_t*)(0xE800100C);
-    volatile uint32_t* usb_result   = (uint32_t*)(0xE8001010);
-    volatile uint32_t* usb_txdata   = (uint32_t*)(0xE8001014);
-    volatile uint32_t* usb_rxdata   = (uint32_t*)(0xE8001018);
-    volatile uint32_t* usb_fifos    = (uint32_t*)(0xE800101C);
+void usb_host_console(void) {
+    if (!usb_app_init()) {
+        printf("USB host stack failed to start.\n");
+        return;
+    }
+    printf("USB host running. Press any key to stop.\n");
 
-    *usb_ctrl |= 0x01; // enable PHY
-    simple_delay(10);
-    uint8_t connected_speed = (*usb_status) & 0x03;
-    // 00 = unconnected, 01 = full speed, 10 = low speed, 11 = error
-    switch(connected_speed){
-        case 0:
-            printf("No device connected.\n");
-            *usb_ctrl = 0;
-            return;
-        case 1:
-            printf("Full speed device.\n");
-            break;
-        case 2:
-            printf("Low speed device.\n");
-            *usb_ctrl |= 0x02; // low speed phy enable
-            break;
-        default:
-            printf("Error detecting device speed.\n");
-            return;
+    #ifndef SERIAL_LSR_RDR
+    #define SERIAL_LSR_RDR 0x01
+    #endif
+
+    // the stack stays initialized; running this again picks up where it left off
+    while ((DEV_UART2->LSR & SERIAL_LSR_RDR) == 0) {
+        usb_app_task();
+    }
+    (void)uart_getc();
+    printf("USB host stopped.\n");
+}
+
+void load_exe(const char* filename) {
+    char filepath[64] = "SD:";
+    strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
+
+    FIL fp;
+    FRESULT fres = f_open(&fp, filepath, FA_READ);
+    if (fres != FR_OK) {
+        printf("File failed to open (%d)\n", (int)fres);
+        return;
     }
 
-    // Assert SE0 for 10ms to reset
-    *usb_ctrl |= 0x08;
-    usec_delay(50*1000);
-    *usb_ctrl &= (~(0x08));
+    // the whole file goes to the staging area; memorymux copies the payload from there
+    uint32_t filelen = f_size(&fp);
+    uint32_t file_i = 0;
+    psx_exe_info_t info;
+    bool header_ok = false;
+    BYTE buffer[512];
 
-    // Delay a bit and reset again.
-    usec_delay(30*1000);
-    *usb_ctrl |= 0x08;
-    usec_delay(50*1000);
-    *usb_ctrl &= (~(0x08));
+    while (file_i < filelen) {
+        UINT bytes_read;
+        UINT bytes_to_read = (filelen - file_i) > sizeof(buffer) ? sizeof(buffer) : (filelen - file_i);
+        fres = f_read(&fp, buffer, bytes_to_read, &bytes_read);
+        if ((fres != FR_OK) || (bytes_read == 0)) {
+            printf("Error during file read (%d)\n", (int)fres);
+            f_close(&fp);
+            return;
+        }
+        if (file_i == 0) {
+            header_ok = psx_exe_parse(buffer, bytes_read, &info);
+            if (!header_ok) {
+                printf("%s is not a PS-X EXE.\n", filepath);
+                f_close(&fp);
+                return;
+            }
+        }
+        apb2sdram_status_t res = apb2sdram_write_bytes(PSX_SDRAM_EXE_BASE + file_i, buffer, bytes_read);
+        if (res != APB2SDRAM_OK) {
+            printf("SDRAM write failed at offset 0x%08X (%d)\n", (unsigned int)file_i, (int)res);
+            f_close(&fp);
+            return;
+        }
+        file_i += bytes_read;
+    }
+    f_close(&fp);
 
-    // Enable SOF.
-    *usb_ctrl |= 0x04;
+    if (info.size + PSX_EXE_HEADER_SIZE > filelen) {
+        printf("Warning: header says %u payload bytes, file only has %u.\n",
+               (unsigned int)info.size, (unsigned int)(filelen - PSX_EXE_HEADER_SIZE));
+    }
+    printf("EXE: pc %08X gp %08X load %08X size %u sp %08X\n", (unsigned int)info.pc, (unsigned int)info.gp,
+           (unsigned int)info.load_addr, (unsigned int)info.size, (unsigned int)info.sp);
 
-    // Do like 50 of them?
-    usec_delay(50*1000);
-    // *usb_ctrl &= (~(0x04));
+    // the copy is done by the running core, which then resets its CPU into the EXE
+    psx_run();
+    psx_exe_start(&info);
+    printf("EXE started.\n");
+}
 
-    // Another reset to check timing
-    // *usb_ctrl |= 0x08;
-    // usec_delay(10*1000);
-    // *usb_ctrl &= (~(0x08));
+// Memory card images live in DDR3, where the PSX reads and writes them directly (see psx_intf.h).
+void memcard_load(unsigned card, const char* filename) {
+    char filepath[64] = "SD:";
+    strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
+    uint32_t base = (card == 1) ? PSX_MEMCARD1_DDR_ADDR : PSX_MEMCARD2_DDR_ADDR;
 
-    // And quit
-    // *usb_ctrl = 0;
+    FIL fp;
+    FRESULT fres = f_open(&fp, filepath, FA_READ);
+    if (fres != FR_OK) {
+        printf("File failed to open (%d)\n", (int)fres);
+        return;
+    }
+    if (f_size(&fp) != PSX_MEMCARD_SIZE) {
+        printf("%s is %u bytes, a memory card image is %u.\n", filepath, (unsigned int)f_size(&fp), (unsigned int)PSX_MEMCARD_SIZE);
+        f_close(&fp);
+        return;
+    }
 
-    printf("Finished, returning.\n");
+    // take the card out while its data changes
+    psx_memcard_insert(card, false);
+    UINT bytes_read = 0;
+    fres = f_read(&fp, (void*)base, PSX_MEMCARD_SIZE, &bytes_read);
+    f_close(&fp);
+    if ((fres != FR_OK) || (bytes_read != PSX_MEMCARD_SIZE)) {
+        printf("Error during file read (%d, %u bytes)\n", (int)fres, (unsigned int)bytes_read);
+        return;
+    }
+    // the PSX reads DDR3, not the AE350 data cache
+    ae350_dcache_writeback_range(base, PSX_MEMCARD_SIZE);
 
+    const uint8_t *img = (const uint8_t*)base;
+    if ((img[0] != 'M') || (img[1] != 'C')) {
+        printf("Warning: no 'MC' header, the PSX will see an unformatted card.\n");
+    }
+    psx_memcard_clear_written(card);
+    psx_memcard_insert(card, true);
+    printf("Memory card %u loaded from %s and inserted.\n", card, filepath);
+}
+
+void memcard_save(unsigned card, const char* filename) {
+    char filepath[64] = "SD:";
+    strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
+    uint32_t base = (card == 1) ? PSX_MEMCARD1_DDR_ADDR : PSX_MEMCARD2_DDR_ADDR;
+
+    // drop cached lines so the file gets what the PSX wrote to DDR3
+    psx_memcard_clear_written(card);
+    ae350_dcache_invalidate_range(base, PSX_MEMCARD_SIZE);
+
+    FIL fp;
+    FRESULT fres = f_open(&fp, filepath, FA_CREATE_ALWAYS | FA_WRITE);
+    if (fres != FR_OK) {
+        printf("File failed to open (%d)\n", (int)fres);
+        return;
+    }
+    UINT bytes_written = 0;
+    fres = f_write(&fp, (const void*)base, PSX_MEMCARD_SIZE, &bytes_written);
+    FRESULT cres = f_close(&fp);
+    if ((fres != FR_OK) || (cres != FR_OK) || (bytes_written != PSX_MEMCARD_SIZE)) {
+        printf("Error during file write (%d / %d, %u bytes)\n", (int)fres, (int)cres, (unsigned int)bytes_written);
+        return;
+    }
+    if (psx_memcard_written(card)) {
+        printf("Warning: the PSX wrote card %u while it was being saved; save again once it is idle.\n", card);
+    }
+    printf("Memory card %u saved to %s.\n", card, filepath);
 }

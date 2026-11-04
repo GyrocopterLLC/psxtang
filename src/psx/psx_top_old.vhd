@@ -214,8 +214,6 @@ entity psx_top is
       -- sound
       sound_out_left        : out std_logic_vector(15 downto 0) := (others => '0');
       sound_out_right       : out std_logic_vector(15 downto 0) := (others => '0');
-      audio_clock_out       : out std_logic;  -- steady square wave at the sample rate (clk1x domain)
-      sound_out_valid       : out std_logic;  -- pulse when sound_out_left/right hold a new pair
        -- savestates
       increaseSSHeaderCount : in  std_logic;
       save_state            : in  std_logic;
@@ -1087,7 +1085,7 @@ begin
    -- Map the gun's Y coordinate to 240 scanlines
    Gun1Y_scanlines <= resize(Gun1Y, 9) - resize(Gun1Y(7 downto 4), 9); -- Gun1Y * 240 / 256
    Gun2Y_scanlines <= resize(Gun2Y, 9) - resize(Gun2Y(7 downto 4), 9); -- Gun1Y * 240 / 256
-
+/*
    ijoypad: entity work.joypad
    port map
    (
@@ -1181,8 +1179,37 @@ begin
       SS_DataRead          => SS_DataRead_JOYPAD,
       SS_idle              => SS_idle_pad
    );
-
-/*
+   */
+    joypad1_rumble <= (others => '0');
+    joypad2_rumble <= (others => '0');
+    joypad3_rumble <= (others => '0');
+    joypad4_rumble <= (others => '0');
+    padMode <= (others => '0');
+    irq_PAD <= '0';
+    JustifierIrqEnable <= (others => '0');
+    selectedPort1Snac <= '0';
+    selectedPort2Snac <= '0';
+    transmitValueSnac <= (others => '0');
+    clk9Snac <= '0';
+    beginTransferSnac <= '0';
+    memDDR3card1_request <= '0';
+    memDDR3card1_BURSTCNT <= (others => '0');
+    memDDR3card1_ADDR <= (others => '0');
+    memDDR3card1_DIN <= (others => '0');
+    memDDR3card1_BE <= (others => '0');
+    memDDR3card1_WE <= '0';
+    memDDR3card1_RD <= '0';
+    memDDR3card2_request <= '0';
+    memDDR3card2_BURSTCNT <= (others => '0');
+    memDDR3card2_ADDR <= (others => '0');
+    memDDR3card2_DIN <= (others => '0');
+    memDDR3card2_BE <= (others => '0');
+    memDDR3card2_WE <= '0';
+    memDDR3card2_RD <= '0';
+    bus_pad_dataRead <= (others => '0');
+    SS_DataRead_JOYPAD <= (others => '0');
+    SS_idle_pad <= '1';
+   /*
    icheats : entity work.cheats
    port map
    (
@@ -1211,13 +1238,12 @@ begin
       BusDone        => Cheats_BusDone
    );
 */
-    Cheats_BusAddr <= (others => '0');
     cheats_active <= '0';
     Cheats_BusRnW <= '0';
     Cheats_BusByteEnable <= (others => '0');
     Cheats_BusWriteData <= (others => '0');
     Cheats_Bus_ena <= '0';
-
+/*
    isio : entity work.sio
    port map
    (
@@ -1240,9 +1266,9 @@ begin
       SS_rden              => SS_rden(11),
       SS_DataRead          => SS_DataRead_SIO
    );
-
-    --bus_sio_dataRead <= (others => '0');
-    --SS_DataRead_SIO <= (others => '0');
+*/
+    bus_sio_dataRead <= (others => '0');
+    SS_DataRead_SIO <= (others => '0');
 
    irq_SIO       <= '0'; -- todo
    irq_LIGHTPEN  <= '1' when
@@ -1446,7 +1472,7 @@ begin
       SS_rden              => SS_rden(8),
       SS_DataRead          => SS_DataRead_TIMER
    );
-
+   /*
    icd_top : entity work.cd_top
    port map
    (
@@ -1508,24 +1534,24 @@ begin
       SS_DataRead          => SS_DataRead_CD,
       SS_Idle              => SS_Idle_cd
    );
-
---    region_out <= (others => '0');
---    pauseCD <= '0';
---    Pause_idle_cd <= '0';
---    cdSlow <= '0';
---    errorCD <= '0';
---    LBAdisplay <= (others => '0');
---    irq_CDROM <= '0';
---    cd_left <= (others => '0');
---    cd_right <= (others => '0');
---    bus_cd_dataRead <= (others => '0');
---    DMA_CD_read  <= (others => '0');
---    cd_hps_req <= '0';
---    cd_hps_lba  <= (others => '0');
---    cd_hps_lba_sim  <= (others => '0');
---    resetFromCD <= '0';
---    SS_DataRead_CD <= (others => '0');
---    SS_Idle_cd <= '1';
+*/
+    region_out <= (others => '0');
+    pauseCD <= '0';
+    Pause_idle_cd <= '0';
+    cdSlow <= '0';
+    errorCD <= '0';
+    LBAdisplay <= (others => '0');
+    irq_CDROM <= '0';
+    cd_left <= (others => '0');
+    cd_right <= (others => '0');
+    bus_cd_dataRead <= (others => '0');
+    DMA_CD_read  <= (others => '0');
+    cd_hps_req <= '0';
+    cd_hps_lba  <= (others => '0');
+    cd_hps_lba_sim  <= (others => '0');
+    resetFromCD <= '0';
+    SS_DataRead_CD <= (others => '0');
+    SS_Idle_cd <= '1';
 
    cdslowEna <= cdSlow and cdslowOn;
 
@@ -1667,7 +1693,7 @@ begin
       SS_DataRead_Timing   => SS_DataRead_GPUTiming,
       SS_Idle              => SS_Idle_gpu
    );
-
+   /*
    imdec : entity work.mdec
    port map
    (
@@ -1698,7 +1724,15 @@ begin
       SS_DataRead          => SS_DataRead_MDEC,
       SS_Idle              => SS_Idle_mdec
    );
+*/
+bus_mdec_dataRead <= (others => '0');
+mdec_dmaWriteRequest <= '0';
+mdec_dmaReadRequest <= '0';
+DMA_MDEC_read <= (others => '0');
+SS_DataRead_MDEC <= (others => '0');
+SS_Idle_mdec <= '1';
 
+/*
    ispu : entity work.spu
    port map
    (
@@ -1727,8 +1761,6 @@ begin
 
       sound_out_left       => sound_out_left,
       sound_out_right      => sound_out_right,
-      audio_clock_out      => audio_clock_out,
-      sound_out_valid      => sound_out_valid,
 
       bus_addr             => bus_spu_addr,
       bus_dataWrite        => bus_spu_dataWrite,
@@ -1777,6 +1809,66 @@ begin
       SS_RAM_dataRead      => SS_SPURAM_dataRead,
       SS_RAM_done          => SS_SPURAM_done
    );
+   */
+
+    spu_tick <= '0';
+    irq_SPU <= '0';
+    errorSPUTIME <= '0';
+    sound_out_left <= (others => '0');
+    sound_out_right <= (others => '0');
+    bus_spu_dataRead <= (others => '0');
+    spu_dmaRequest <= '0';
+    DMA_SPU_read <= (others => '0');
+    spuram_dataWrite <= (others => '0');
+    spuram_Adr <= (others => '0');
+    spuram_be <= (others => '0');
+    spuram_rnw <= '0';
+    spuram_ena <= '0';
+    memSPU_request <= '0';
+    memSPU_BURSTCNT <= (others => '0');
+    memSPU_ADDR <= (others => '0');
+    memSPU_DIN <= (others => '0');
+    memSPU_BE <= (others => '0');
+    memSPU_WE <= '0';
+    memSPU_RD <= '0';
+    SS_DataRead_SOUND <= (others => '0');
+    SS_idle_spu <= '1';
+    SS_SPURAM_dataRead <= (others => '0');
+    --SS_SPURAM_done <= '0';
+
+    process(clk1x)
+    begin
+        if rising_edge(clk1x) then
+            SS_SPURAM_done <= '0';
+            case(state_ss_spuram) is
+            when IDLE =>
+                if (SS_SPURAM_request) then
+                    if (SS_SPURAM_rnw = '1') then
+                        state_ss_spuram <= WAITREAD;
+                        ss_spuram_count <= 20;
+                    else
+                        state_ss_spuram <= WAITWRITE;
+                        ss_spuram_count <= 10;
+                    end if;
+                end if;
+            when WAITREAD =>
+                if (ss_spuram_count > 0) then
+                    ss_spuram_count <= ss_spuram_count - 1;
+                else
+                    state_ss_spuram <= IDLE;
+                end if;
+            when WAITWRITE =>
+                if (ss_spuram_count > 0) then
+                    ss_spuram_count <= ss_spuram_count - 1;
+                else
+                    state_ss_spuram <= IDLE;
+                    SS_SPURAM_done <= '1';
+                end if;
+            when others =>
+                state_ss_spuram <= IDLE;
+            end case;
+        end if;
+    end process;
 
    iexp2 : entity work.exp2
    port map
@@ -2068,7 +2160,7 @@ begin
 
    memcard_changed <= MemCard_changePending1 or MemCard_changePending2;
    saving_memcard  <= MemCard_saving_memcard1 or MemCard_saving_memcard2;
-
+   /*
    imemcard1 : entity work.memcard
    port map
    (
@@ -2108,23 +2200,23 @@ begin
       memcard_dataIn       => memcard1_dataIn,
       memcard_dataOut      => memcard1_dataOut
    );
+   */
+    memcard1_pause <= '0';
+    MemCard_changePending1 <= '0';
+    MemCard_saving_memcard1 <= '0';
+    memHPScard1_request <= '0';
+    memHPScard1_BURSTCNT <= (others => '0');
+    memHPScard1_ADDR <= (others => '0');
+    memHPScard1_DIN <= (others => '0');
+    memHPScard1_BE <= (others => '0');
+    memHPScard1_WE <= '0';
+    memHPScard1_RD <= '0';
+    memcard1_rd <= '0';
+    memcard1_wr <= '0';
+    memcard1_lba <= (others => '0');
+    memcard1_dataOut <= (others => '0');
 
-    --memcard1_pause <= '0';
-    --MemCard_changePending1 <= '0';
-    --MemCard_saving_memcard1 <= '0';
-    --memHPScard1_request <= '0';
-    --memHPScard1_BURSTCNT <= (others => '0');
-    --memHPScard1_ADDR <= (others => '0');
-    --memHPScard1_DIN <= (others => '0');
-    --memHPScard1_BE <= (others => '0');
-    --memHPScard1_WE <= '0';
-    --memHPScard1_RD <= '0';
-    --memcard1_rd <= '0';
-    --memcard1_wr <= '0';
-    --memcard1_lba <= (others => '0');
-    --memcard1_dataOut <= (others => '0');
-
-
+   /*
    imemcard2 : entity work.memcard
    port map
    (
@@ -2164,21 +2256,21 @@ begin
       memcard_dataIn       => memcard2_dataIn,
       memcard_dataOut      => memcard2_dataOut
    );
-
-    --memcard2_pause <= '0';
-    --MemCard_changePending2 <= '0';
-    --MemCard_saving_memcard2 <= '0';
-    --memHPScard2_request <= '0';
-    --memHPScard2_BURSTCNT <= (others => '0');
-    --memHPScard2_ADDR <= (others => '0');
-    --memHPScard2_DIN <= (others => '0');
-    --memHPScard2_BE <= (others => '0');
-    --memHPScard2_WE <= '0';
-    --memHPScard2_RD <= '0';
-    --memcard2_rd <= '0';
-    --memcard2_wr <= '0';
-    --memcard2_lba <= (others => '0');
-    --memcard2_dataOut <= (others => '0');
+   */
+    memcard2_pause <= '0';
+    MemCard_changePending2 <= '0';
+    MemCard_saving_memcard2 <= '0';
+    memHPScard2_request <= '0';
+    memHPScard2_BURSTCNT <= (others => '0');
+    memHPScard2_ADDR <= (others => '0');
+    memHPScard2_DIN <= (others => '0');
+    memHPScard2_BE <= (others => '0');
+    memHPScard2_WE <= '0';
+    memHPScard2_RD <= '0';
+    memcard2_rd <= '0';
+    memcard2_wr <= '0';
+    memcard2_lba <= (others => '0');
+    memcard2_dataOut <= (others => '0');
 
    isavestates : entity work.savestates
    generic map

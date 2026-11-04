@@ -243,6 +243,9 @@ architecture arch of gpu_poly is
    signal decMode             : integer range 0 to 1;
 
    signal xPos                : signed(11 downto 0) := (others => '0');
+   -- (timing) xPos + 1 >= xStop, kept up to date wherever xPos or xStop change (PREPARELINE, PROCPIXELS),
+   -- so the end of line test in PROCPIXELS is a register instead of an adder and compare before the state mux
+   signal xLastPixel          : std_logic := '0';
    signal yPos                : signed(10 downto 0) := (others => '0');
    signal xStop               : signed(11 downto 0) := (others => '0');
    signal xSize               : unsigned(10 downto 0) := (others => '0');
@@ -960,8 +963,10 @@ begin
                when PREPARELINE =>
                   if (xStart(43 downto 32) < 0) then
                      xPos  <= (others => '0');
+                     if (to_signed(1, 12) >= xEnd(43 downto 32)) then xLastPixel <= '1'; else xLastPixel <= '0'; end if;
                   else
                      xPos  <= xStart(43 downto 32);
+                     if (xStart(43 downto 32) + 1 >= xEnd(43 downto 32)) then xLastPixel <= '1'; else xLastPixel <= '0'; end if;
                   end if;
                   yPos  <= to_signed(yCoord, 11);
                   xStop <= xEnd(43 downto 32);
@@ -1107,6 +1112,7 @@ begin
                      firstPixel <= '0';
 
                      xPos  <= xPos + 1;
+                     if (xPos + 2 >= xStop) then xLastPixel <= '1'; else xLastPixel <= '0'; end if;
 
                      if (rec_shading = '1') then
                         work_R <= work_R + dxR;
@@ -1119,7 +1125,7 @@ begin
                         work_V <= work_V + dxV;
                      end if;
 
-                     if (xPos + 1 >= xStop) then
+                     if (xLastPixel = '1') then   -- xPos + 1 >= xStop
                         if (decMode = 1) then
                            yCoord <= yCoord - 1;
                            xStart <= xStart - xStepStart;
@@ -1176,5 +1182,16 @@ begin
       end if;
    end process;
 
+-- synthesis translate_off
+   -- simulation check: the registered end of line flag equals the comparison it replaces
+   process (clk2x)
+   begin
+      if falling_edge(clk2x) then
+         if (state = PROCPIXELS and (xLastPixel = '1') /= (xPos + 1 >= xStop)) then
+            report "gpu_poly: xLastPixel differs from xPos + 1 >= xStop" severity std.standard.error;   -- this entity has a signal named error
+         end if;
+      end if;
+   end process;
+-- synthesis translate_on
 
 end architecture;

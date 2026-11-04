@@ -1,4 +1,4 @@
--- Stand-ins for entities that psx_top_wspu.vhd instantiates but the Gowin build never compiles.
+-- Stand-ins for entities that psx_top.vhd instantiates but the Gowin build never compiles.
 -- Gowin synthesis treats them as black boxes ("'exp2' is not compiled in library 'work'") and the
 -- signals they would drive keep their initial value, which is 0 for all of them. These stubs do the
 -- same, so the simulation matches the hardware rather than psx_mister's full exp2/statemanager.
