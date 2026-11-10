@@ -51,6 +51,8 @@
 #include "task.h"
 #include "rtos_glue.h"
 #include "osd.h"
+#include "media.h"
+#include "menu.h"
 
 typedef enum {
 	ASZ_None = '\0',
@@ -116,8 +118,6 @@ int mkdir_p_sdramdumps(); // create a folder, skip if exists
 void usb_host_console(void);
 void osd_console(const char* arg, const char* line);
 void load_exe(const char* filename);
-void memcard_load(unsigned card, const char* filename);
-void memcard_save(unsigned card, const char* filename);
 void background_tasks(void);
 bool console_rx_ready(void);
 const char* line_arg(const char* line, int n);
@@ -1021,6 +1021,7 @@ int main(void)
 		printf("OSD ready (osd on / osd demo)\n");
 	else
 		printf("No OSD in this bitstream\n");
+	menu_init();     // gamepad menu: Home / PS button, or hold Select + Start
 	if (xTaskCreate(cd_task, "cd", CD_TASK_STACK, NULL, CD_TASK_PRIO, NULL) != pdPASS ||
 	    xTaskCreate(usb_task, "usb", USB_TASK_STACK, NULL, USB_TASK_PRIO, NULL) != pdPASS ||
 	    xTaskCreate(console_task, "console", CONSOLE_TASK_STACK, NULL, CONSOLE_TASK_PRIO, NULL) != pdPASS) {
@@ -2179,13 +2180,14 @@ void osd_console(const char* arg, const char* line) {
         osd_clear();
         osd_update();
     } else if (!strcmp(arg, "print")) {
+        // line_arg() returns one static buffer: take the row number before fetching the text
         const char* row = line_arg(line, 2);
+        int r = row ? (int)strtol(row, NULL, 10) : -1;
         const char* text = line_arg(line, 3);
-        if (!row || !text) {
+        if (!row || !text || r < 0 || r >= OSD_ROWS) {
             printf("osd print <row 0-%d> <text>\n", OSD_ROWS - 1);
             return;
         }
-        int r = (int)strtol(row, NULL, 10);
         osd_clear_row(r);
         osd_print(r, 0, text);
         osd_update();
@@ -2204,7 +2206,7 @@ void osd_console(const char* arg, const char* line) {
         osd_print(9, 0, " 0123456789 ABCDEFGHIJKLMNOPQRS");
         osd_print(10, 0, " abcdefghijklmnopqrstuvwxyz !?.");
         osd_printf(12, 0, " FreeRTOS heap %u bytes free", (unsigned)xPortGetFreeHeapSize());
-        osd_print(15, 0, " up/down: move  X: select  O: back");
+        osd_print(15, 0, " up/down:move X:select O:back");   // rows hold OSD_COLS (32)
         osd_show(true);
     } else {
         printf("osd on | off | clear | demo | status | print <row> <text>\n");
@@ -2274,71 +2276,4 @@ void load_exe(const char* filename) {
     psx_run();
     psx_exe_start(&info);
     printf("EXE started.\n");
-}
-
-// Memory card images live in DDR3, where the PSX reads and writes them directly (see psx_intf.h).
-void memcard_load(unsigned card, const char* filename) {
-    char filepath[256] = "SD:";
-    strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
-    uint32_t base = (card == 1) ? PSX_MEMCARD1_DDR_ADDR : PSX_MEMCARD2_DDR_ADDR;
-
-    FIL fp;
-    FRESULT fres = f_open(&fp, filepath, FA_READ);
-    if (fres != FR_OK) {
-        printf("File failed to open (%d)\n", (int)fres);
-        return;
-    }
-    if (f_size(&fp) != PSX_MEMCARD_SIZE) {
-        printf("%s is %u bytes, a memory card image is %u.\n", filepath, (unsigned int)f_size(&fp), (unsigned int)PSX_MEMCARD_SIZE);
-        f_close(&fp);
-        return;
-    }
-
-    // take the card out while its data changes
-    psx_memcard_insert(card, false);
-    UINT bytes_read = 0;
-    fres = f_read(&fp, (void*)base, PSX_MEMCARD_SIZE, &bytes_read);
-    f_close(&fp);
-    if ((fres != FR_OK) || (bytes_read != PSX_MEMCARD_SIZE)) {
-        printf("Error during file read (%d, %u bytes)\n", (int)fres, (unsigned int)bytes_read);
-        return;
-    }
-    // the PSX reads DDR3, not the AE350 data cache
-    ae350_dcache_writeback_range(base, PSX_MEMCARD_SIZE);
-
-    const uint8_t *img = (const uint8_t*)base;
-    if ((img[0] != 'M') || (img[1] != 'C')) {
-        printf("Warning: no 'MC' header, the PSX will see an unformatted card.\n");
-    }
-    psx_memcard_clear_written(card);
-    psx_memcard_insert(card, true);
-    printf("Memory card %u loaded from %s and inserted.\n", card, filepath);
-}
-
-void memcard_save(unsigned card, const char* filename) {
-    char filepath[256] = "SD:";
-    strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
-    uint32_t base = (card == 1) ? PSX_MEMCARD1_DDR_ADDR : PSX_MEMCARD2_DDR_ADDR;
-
-    // drop cached lines so the file gets what the PSX wrote to DDR3
-    psx_memcard_clear_written(card);
-    ae350_dcache_invalidate_range(base, PSX_MEMCARD_SIZE);
-
-    FIL fp;
-    FRESULT fres = f_open(&fp, filepath, FA_CREATE_ALWAYS | FA_WRITE);
-    if (fres != FR_OK) {
-        printf("File failed to open (%d)\n", (int)fres);
-        return;
-    }
-    UINT bytes_written = 0;
-    fres = f_write(&fp, (const void*)base, PSX_MEMCARD_SIZE, &bytes_written);
-    FRESULT cres = f_close(&fp);
-    if ((fres != FR_OK) || (cres != FR_OK) || (bytes_written != PSX_MEMCARD_SIZE)) {
-        printf("Error during file write (%d / %d, %u bytes)\n", (int)fres, (int)cres, (unsigned int)bytes_written);
-        return;
-    }
-    if (psx_memcard_written(card)) {
-        printf("Warning: the PSX wrote card %u while it was being saved; save again once it is idle.\n", card);
-    }
-    printf("Memory card %u saved to %s.\n", card, filepath);
 }

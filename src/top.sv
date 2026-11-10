@@ -820,7 +820,7 @@ Gowin_ADC_LRC u_adc_lrc(
 
 uart_loader #(
     .ClkFrequency(50_000_000),
-    .Baud(115_200)
+    .Baud(2_000_000)     // the BL616 (TangCore psx.cpp) and loader_gui.py both use 2 Mbaud
 )
 u_loader
 (

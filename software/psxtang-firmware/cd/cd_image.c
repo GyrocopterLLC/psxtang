@@ -52,6 +52,7 @@ typedef struct {
     char     game_id[11];
     cd_region_t region;
     uint16_t libcrypt_mask;
+    char     path[PATH_MAX_LEN];  // the .cue, with the SD: prefix
 } disc_t;
 
 static disc_t disc;
@@ -574,6 +575,7 @@ static bool load_unlocked(const char *filename, bool restart)
     cache_clear();
     memset(&stats, 0, sizeof(stats));
     disc.loaded = true;
+    strcpy(disc.path, cue_path);
     CDB->CTRL = (CDB->CTRL & ~(CDB_CTRL_IRQ_EN | CDB_CTRL_LID_OPEN)) | CDB_CTRL_HAS_CD;
 
     // A table write looks like a lid open / disc change to cd_top. Booting a new game, restart the
@@ -684,6 +686,11 @@ static void unlock(void)
 bool cd_image_loaded(void)
 {
     return loaded_unlocked();   // one flag, read without the lock
+}
+
+const char *cd_image_path(void)
+{
+    return disc.loaded ? disc.path : NULL;
 }
 
 void cd_image_eject(void)

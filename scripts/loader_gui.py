@@ -187,7 +187,7 @@ class gui:
             "2000000",
         ]
 
-        self.combo_baud_selected = 5  # 115200
+        self.combo_baud_selected = 8  # 2000000, as top.sv's uart_loader
 
         self.combo_comport_selected = 0
         self.is_connected = False

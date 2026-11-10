@@ -44,6 +44,8 @@ void cd_image_service(void);
 void cd_image_print_status(void);
 
 bool cd_image_loaded(void);
+// The loaded .cue ("SD:/..."), NULL when there is no disc.
+const char *cd_image_path(void);
 
 // Raw 2352 byte sector of the loaded image, as it is sent to cd_top (diagnostics).
 bool cd_image_read_sector(int lba, void *buf);

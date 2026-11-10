@@ -294,6 +294,8 @@ bool hid_gamepad_decode(const hid_gamepad_layout_t *layout, const uint8_t *repor
         if (f->present && get_bits(report, len, f->bit_offset, f->bits))
             state->buttons |= button_map[b];
     }
+    if (layout->nbuttons > 12 && layout->button[12].present)
+        state->home = get_bits(report, len, layout->button[12].bit_offset, layout->button[12].bits) != 0;
 
     state->lx = axis_value(&layout->x, report, len);
     state->ly = axis_value(&layout->y, report, len);

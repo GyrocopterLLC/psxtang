@@ -5,3 +5,4 @@
 software/psxtang-firmware/build/
 sim_build*
 __pycache__
+results.xml

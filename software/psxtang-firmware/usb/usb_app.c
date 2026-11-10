@@ -7,6 +7,7 @@
 #include "hid_gamepad.h"
 #include "psx_control.h"
 #include "psx_intf.h"
+#include "menu.h"
 
 // Millisecond time base for TinyUSB (OPT_OS_NONE), from the 64-bit cycle counter
 uint32_t tusb_time_millis_api(void)
@@ -143,6 +144,16 @@ void tuh_hid_mount_cb(uint8_t daddr, uint8_t idx, const uint8_t *report_desc, ui
         printf("USB: cannot request a report\n");
 }
 
+void usb_app_pads_release(void)
+{
+    for (unsigned i = 0; i < CFG_TUH_HID; i++) {
+        if (hid_slots[i].used && hid_slots[i].psx_port != 0) {
+            psx_pad_set(hid_slots[i].psx_port, PSX_PAD_TYPE_FOR_USB);
+            psx_pad_set_analog(hid_slots[i].psx_port, 0, 0, 0, 0);
+        }
+    }
+}
+
 void tuh_hid_umount_cb(uint8_t daddr, uint8_t idx)
 {
     printf("USB: HID interface %u on device %u removed\n", idx, daddr);
@@ -163,8 +174,14 @@ void tuh_hid_report_received_cb(uint8_t daddr, uint8_t idx, const uint8_t *repor
     hid_gamepad_state_t state;
 
     if ((slot != NULL) && (slot->psx_port != 0) && hid_gamepad_decode(&slot->layout, report, len, &state)) {
-        psx_pad_set(slot->psx_port, PSX_PAD_TYPE_FOR_USB | state.buttons);
-        psx_pad_set_analog(slot->psx_port, state.lx, state.ly, state.rx, state.ry);
+        // the OSD menu takes the pad while it is open, and buttons that opened or closed it
+        bool hide_sticks;
+        uint32_t const psx_buttons = menu_pad_filter(slot->psx_port, state.buttons, state.home, &hide_sticks);
+        psx_pad_set(slot->psx_port, PSX_PAD_TYPE_FOR_USB | psx_buttons);
+        if (hide_sticks)
+            psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
+        else
+            psx_pad_set_analog(slot->psx_port, state.lx, state.ly, state.rx, state.ry);
         if (state.buttons != slot->last_buttons) {
             slot->last_buttons = state.buttons;
             print_psx_buttons(slot->psx_port, state.buttons);

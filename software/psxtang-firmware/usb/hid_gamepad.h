@@ -27,6 +27,7 @@ typedef struct {
 typedef struct {
     uint32_t buttons;       // PSX_PAD_* bits (psx_intf.h)
     int8_t   lx, ly, rx, ry;    // signed, 0 = centre
+    bool     home;          // button 13 (PS / Home on PlayStation style pads): opens the OSD menu
 } hid_gamepad_state_t;
 
 // Returns false if the descriptor has no joystick / gamepad with buttons.
