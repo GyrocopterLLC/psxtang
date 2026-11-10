@@ -42,6 +42,7 @@ entity gpu_vram2cpu is
       Fifo_Dout            : out std_logic_vector(31 downto 0);
       Fifo_Rd              : in  std_logic;
       Fifo_Empty           : out std_logic;
+      Fifo_EmptyDma        : out std_logic;   -- = Fifo_Empty, own flip-flop for the clk1x DMA request
       Fifo_ready           : out std_logic
    );
 end entity;
@@ -108,7 +109,8 @@ begin
       SIZE              => 1024,
       DATAWIDTH         => 32,
       NEARFULLDISTANCE  => 500,
-      NEAREMPTYDISTANCE => 16
+      NEAREMPTYDISTANCE => 16,
+      DUP_EMPTY         => true
    )
    port map
    (
@@ -123,7 +125,8 @@ begin
       Dout        => Fifo_Dout,
       Rd          => Fifo_Rd,
       Empty       => Fifo_Empty,
-      NearEmpty   => open
+      NearEmpty   => open,
+      EmptyDup    => Fifo_EmptyDma
    );
 
 

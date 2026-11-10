@@ -27,6 +27,7 @@ typedef enum {
 
 
 DSTATUS disk_initialize (BYTE pdrv);
+void disk_forget (BYTE pdrv, int free_it);	/* re-run the driver init on the next disk_initialize */
 DSTATUS disk_status (BYTE pdrv);
 DRESULT disk_read (BYTE pdrv, BYTE* buff, LBA_t sector, UINT count);
 DRESULT disk_write (BYTE pdrv, const BYTE* buff, LBA_t sector, UINT count);

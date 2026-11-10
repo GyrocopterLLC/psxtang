@@ -41,6 +41,7 @@ VHDL_SOURCES += $(PSX)/memorymux.vhd
 # simulation model of src/psx/dpram_same.vhd: that file drives its RAM signal from two processes,
 # which resolves written '1' bits to 'X' in simulation (fine in synthesis)
 VHDL_SOURCES += $(PWD)/dpram_sim.vhd
+VHDL_SOURCES += $(PSX)/dpram_wt.vhd
 VHDL_SOURCES += $(PSX)/datacache.vhd
 VHDL_SOURCES += $(PSX)/divider.vhd
 VHDL_SOURCES += $(PSX)/divider_lean.vhd

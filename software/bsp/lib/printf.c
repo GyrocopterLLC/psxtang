@@ -265,6 +265,12 @@ int sprintf(char *out, const char *format, ...)
     return print( &out, format, args );
 }
 
+/* psxtang: for formatting helpers that take a va_list (no length limit, like sprintf) */
+int vsprintf(char *out, const char *format, va_list args)
+{
+    return print( &out, format, args );
+}
+
 int snprintf( char *buf, unsigned int count, const char *format, ... )
 {
     va_list args;

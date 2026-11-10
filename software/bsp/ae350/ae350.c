@@ -9,6 +9,7 @@
 
 // Includes ---------------------------------------------------------------------------------
 #include "platform.h"
+#include "cache.h"
 
 
 // Declarations -----------------------------------------------------------------------------
@@ -60,6 +61,41 @@ void c_startup(void)
 	/* Copy data section from LMA to VMA */
 	size = &_edata - &__data_start;
 	MEMCPY(&__data_start, &__data_lmastart, size);
+#endif
+
+#ifdef DATA_RESTORE_ADDR
+	/*
+	 * psxtang: the program runs in place in DDR3, so a CPU-only reset (UART loader) restarts it
+	 * with the initialized data as the last run left it. The first start after the image is
+	 * loaded saves the data (everything after .fini_array up to _edata) at DATA_RESTORE_ADDR;
+	 * later starts copy it back. data_pristine is part of that data: it holds the magic only in
+	 * a freshly loaded image.
+	 */
+	{
+		static volatile unsigned int data_pristine = 0x600DDA7Au;
+		extern char __fini_array_end;
+		struct data_copy { unsigned int magic, size, sum, pad; } *copy = (struct data_copy *)DATA_RESTORE_ADDR;
+		char *start = &__fini_array_end;
+		unsigned int *words = (unsigned int *)(copy + 1);
+		unsigned int sum = 0, i;
+
+		size = &_edata - start;
+		if (data_pristine == 0x600DDA7Au)
+		{
+			MEMCPY(words, start, size);
+			for (i = 0; i < size / 4; i++) sum += words[i] ^ i;
+			copy->size = size;
+			copy->sum = sum;
+			copy->magic = 0xDA7AC0B1u;
+			ae350_dcache_writeback_range((unsigned long)copy, sizeof(*copy) + size);
+		}
+		else if ((copy->magic == 0xDA7AC0B1u) && (copy->size == size))
+		{
+			for (i = 0; i < size / 4; i++) sum += words[i] ^ i;
+			if (sum == copy->sum) MEMCPY(start, words, size);
+		}
+		data_pristine = 0;
+	}
 #endif
 
 	/* Clear BSS section */

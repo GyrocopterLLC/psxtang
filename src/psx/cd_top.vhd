@@ -2312,7 +2312,7 @@ begin
       end if;
    end process;
    
-   iramSectorBuffer: entity mem.dpram
+   iramSectorBuffer: entity work.dpram
    generic map 
    ( 
       addr_width => 10, 
@@ -2337,7 +2337,7 @@ begin
    sectorBuffers_addrB <= std_logic_vector(to_unsigned(to_integer(SS_Adr - 2048), 13)) when (SS_rden = '1' and SS_Adr >= 2048 and SS_Adr < 2048 + (1024 * 8)) else 
                           std_logic_vector(copySectorPointer & to_unsigned(copyReadAddr, 10));
    
-   iramSectorBuffers: entity mem.dpram
+   iramSectorBuffers: entity work.dpram
    generic map 
    ( 
       addr_width => 13, 
@@ -3115,10 +3115,13 @@ begin
    secondsBCD <= trackInfo_DataOutA(45 downto 38);
    minutesBCD <= trackInfo_DataOutA(53 downto 46);   
    
-   iramTrackInfos: entity mem.dpram
-   generic map 
-   ( 
-      addr_width => 7, 
+   -- psxtang: write-through RAM. Port A is written (disc table) and read (GetTD); dpram's
+   -- read-before-write on that port becomes a Gowin WRITE_MODE place and route cannot handle.
+   -- Writes and GetTD reads never overlap, so the read mode makes no difference here.
+   iramTrackInfos: entity work.dpram_wt
+   generic map
+   (
+      addr_width => 7,
       data_width => 55
    )
    port map
@@ -3128,11 +3131,9 @@ begin
       data_a      => trackInfo_DataA,
       wren_a      => trackInfo_wrenA,
       q_a         => trackInfo_DataOutA,
-      
+
       clock_b     => clk1x,
       address_b   => trackInfo_addrB,
-      data_b      => (54 downto 0 => '0'),
-      wren_b      => '0',
       q_b         => trackInfo_DataOutB
    );
    

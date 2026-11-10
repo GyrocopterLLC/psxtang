@@ -18,7 +18,8 @@
 //  0x04 STATUS   ro  [1:0] line state {D-, D+} (J = 01 full speed, 10 low speed; 00 = SE0 /
 //                    nothing attached)  [2] transaction busy  [26:16] current frame number
 //  0x08 IRQ      rw1c [0] DONE: a transaction finished (RESULT is valid)
-//  0x0C XFER     rw  writing starts a transaction (ignored while busy):
+//  0x0C XFER     rw  writing starts a transaction (ignored while another one is queued or on
+//                    the bus; taken during a SOF / keep-alive and started after it):
 //                    [6:0] device address  [10:7] endpoint  [13:12] type 0 SETUP, 1 OUT, 2 IN
 //                    [14] DATA1 instead of DATA0 for the SETUP/OUT data packet
 //                    [22:16] SETUP/OUT payload length (0..64), taken from the TX FIFO
@@ -285,6 +286,12 @@ module usb_host_wb #(
     logic [15:0] wait_cnt;
     logic        start_req = 1'b0;  // XFER written, waiting for a start window
 
+    // The engine is sending a SOF or low speed keep-alive, not a transaction. An XFER write is taken
+    // then too and waits in start_req: it used to be accepted only in S_IDLE and was dropped without
+    // a trace when it landed during the 1 ms SOF, so the firmware waited for a DONE that never came.
+    logic        sof_busy;
+    assign sof_busy = (state == S_KEEPALIVE) || ((state == S_TX || state == S_TX_GAP) && pkt_is_sof);
+
     logic [7:0]  rx_pid;
     logic [6:0]  rx_bytes;          // bytes after the PID
     logic [15:0] rx_crc;
@@ -362,7 +369,7 @@ module usb_host_wb #(
                         rx_flush       <= cmd_wdata[6];
                     end
                     3'd2: if (cmd_wdata[0]) irq_done <= 1'b0;
-                    3'd3: if (state == S_IDLE && !start_req) begin
+                    3'd3: if ((state == S_IDLE || sof_busy) && !start_req) begin
                         xfer_q    <= cmd_wdata[22:0];
                         start_req <= 1'b1;
                     end

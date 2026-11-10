@@ -8,6 +8,13 @@
 module fb_read_control #
 (
     parameter int BURST_SIZE = 16, // Number of pixels per burst
+    // Bursts requested ahead of the pixel being shown, counting the one being read out. Each burst
+    // is requested when the reader starts the burst PREFETCH_BURSTS-2 before the newest one, so the
+    // DDR3 has (PREFETCH_BURSTS-1) bursts of display time to deliver it. The output FIFO
+    // (fb_mem_control OUT_FIFO_DEPTH) must hold (PREFETCH_BURSTS-1) bursts + 1 word + the new burst:
+    // with 9 word bursts, 3 at most for 32 words, 6 for 64 (fb_top sets 6 / 64).
+    // 2 is the original behaviour (one burst, about 1 us at 640 pixels, of DDR3 latency allowed).
+    parameter int PREFETCH_BURSTS = 3,
     parameter int PIXEL_SIZE = 24,  // Bits per pixel (24 bit = 888 format)
     parameter int MEMORY_WIDTH = 128, // Memory data word size
     // CEA-861 standard for 720p
@@ -52,7 +59,13 @@ module fb_read_control #
 
     output logic                    vout_frame_update_o, // used to latch the current frame slot in the triple buffer
     output logic                    vout_buf_rd_en_o,
-    input  logic [23:0]             vout_buf_rd_data_i
+    input  logic [23:0]             vout_buf_rd_data_i,
+    input  logic                    vout_buf_empty_i,  // output FIFO has no data word (mem_control)
+
+    // debug: output lines that showed a pixel while the FIFO had no data (DDR3 read too late),
+    // saturating; cleared when dbg_clear_i (any clock domain) toggles
+    input  logic                    dbg_clear_i,
+    output logic [15:0]             dbg_underrun_lines_o
 );
 
 
@@ -248,6 +261,7 @@ typedef enum logic {
 } buffer_read_state;
 
 buffer_read_state buf_state;
+logic o_line_start_pending; // line start seen, first burst not requested yet
 
 always_ff @(posedge vout_clk_i or negedge rstn_i) begin
     if (!rstn_i) begin
@@ -256,40 +270,38 @@ always_ff @(posedge vout_clk_i or negedge rstn_i) begin
         vout_buf_rd_pixel_o <= 0;
         vout_buf_rd_word_o <= 0;
         vout_buf_data_req_o <= 0;
+        o_line_start_pending <= 0;
     end else begin
         vout_buf_data_req_o <= 0;
 
+        if ((vout_v_count_o >= o_v_container_start) && (vout_v_count_o < o_v_container_end) &&
+            (vout_h_count_o == VOUT_HSYNC_START))
+            o_line_start_pending <= 1;
+
         case (buf_state)
             IDLE: begin
-                if(vout_v_count_o >= o_v_container_start && vout_v_count_o < o_v_container_end) begin
-
-                    if (vout_h_count_o == VOUT_HSYNC_START) begin
-                        // start of line, inside container vertical space. Issue read request.
-                        vout_buf_rd_line_o <= o_cy;
-                        vout_buf_rd_pixel_o <= 0;
-                        vout_buf_rd_word_o <= 0;
-                        vout_buf_data_req_o <= 1;
-                        buf_state <= READ;
-                    end else if ((vout_h_count_o >= VOUT_HSYNC_START) && (vout_buf_rd_pixel_o == 0)) begin
-                        // issue second read request immediately since we should have available space in the FIFO
-                        vout_buf_rd_line_o <= o_cy;
-                        vout_buf_rd_pixel_o <= vout_buf_rd_pixel_o + BURST_SIZE;
-                        vout_buf_rd_word_o <= vout_buf_rd_word_o + WORDS_PER_BURST;
-                        vout_buf_data_req_o <= 1;
-                        buf_state <= READ;
-                    end else if (o_cx == (vout_buf_rd_pixel_o - 1)) begin // on the final pixel of two bursts ago (just about to start 
-                                                                           // into prevous burst), so issue the next one
-                        
-                        // TODO: Check the math on below. Will it work if width isn't divisible by BURST_SIZE??
-                        if((vout_buf_rd_pixel_o + BURST_SIZE) < vin_width_i) begin
-                            // only pull a burst if there are still pixels remaining in this line
-                            vout_buf_rd_line_o <= o_cy;
-                            vout_buf_rd_pixel_o <= vout_buf_rd_pixel_o + BURST_SIZE;
-                            vout_buf_rd_word_o <= vout_buf_rd_word_o + WORDS_PER_BURST;
-                            vout_buf_data_req_o <= 1;
-                            buf_state <= READ;
-                        end
-                    end
+                if (o_line_start_pending) begin
+                    // first burst of the line (also flushes the output FIFO, see mem_control). Kept
+                    // pending so a late previous request cannot make us skip it.
+                    o_line_start_pending <= 0;
+                    vout_buf_rd_line_o <= o_cy;
+                    vout_buf_rd_pixel_o <= 0;
+                    vout_buf_rd_word_o <= 0;
+                    vout_buf_data_req_o <= 1;
+                    buf_state <= READ;
+                end else if ((vout_v_count_o >= o_v_container_start) && (vout_v_count_o < o_v_container_end) &&
+                             (vout_h_count_o > VOUT_HSYNC_START) &&
+                             ((vout_buf_rd_pixel_o + BURST_SIZE) < vin_width_i) &&
+                             ((o_cx + (PREFETCH_BURSTS-2)*BURST_SIZE + 1) >= vout_buf_rd_pixel_o)) begin
+                    // next burst once the reader is on the final pixel before the burst
+                    // PREFETCH_BURSTS-2 ahead of the newest requested one (right away at the line
+                    // start, where o_cx is 0, until PREFETCH_BURSTS bursts are requested). ">=" so
+                    // a request that completes late still triggers the next one.
+                    vout_buf_rd_line_o <= o_cy;
+                    vout_buf_rd_pixel_o <= vout_buf_rd_pixel_o + BURST_SIZE;
+                    vout_buf_rd_word_o <= vout_buf_rd_word_o + WORDS_PER_BURST;
+                    vout_buf_data_req_o <= 1;
+                    buf_state <= READ;
                 end
             end
 
@@ -301,6 +313,29 @@ always_ff @(posedge vout_clk_i or negedge rstn_i) begin
 
             default: buf_state <= IDLE;
         endcase
+    end
+end
+
+// underrun counter (debug)
+logic [2:0] o_dbg_clr_s;
+logic       o_line_underrun;
+always_ff @(posedge vout_clk_i or negedge rstn_i) begin
+    if (!rstn_i) begin
+        o_dbg_clr_s <= 0;
+        o_line_underrun <= 0;
+        dbg_underrun_lines_o <= 0;
+    end else begin
+        o_dbg_clr_s <= {o_dbg_clr_s[1:0], dbg_clear_i};
+        if (vout_buf_rd_en_o && vout_buf_empty_i && (o_cx < vin_width_i))
+            o_line_underrun <= 1;
+        if (o_dbg_clr_s[2] != o_dbg_clr_s[1]) begin
+            o_line_underrun <= 0;
+            dbg_underrun_lines_o <= 0;
+        end else if ((vout_h_count_o == VOUT_HSYNC_START) && o_line_underrun) begin
+            o_line_underrun <= 0;
+            if (dbg_underrun_lines_o != 16'hFFFF)
+                dbg_underrun_lines_o <= dbg_underrun_lines_o + 1;
+        end
     end
 end
 

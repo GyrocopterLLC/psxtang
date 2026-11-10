@@ -45,6 +45,7 @@
 #include "sdiodrv.h"
 #include "emmcdrv.h"
 #include "diskiodrvr.h"
+#include <stdlib.h>
 
 #define	STDIO_DEBUG
 
@@ -78,6 +79,18 @@ DSTATUS	disk_status(
 	return	stat;
 }
 // }}}
+
+// Make the next disk_initialize run the driver's init again (it clears the controller's "card
+// removed" flag, which every bus reset sets: until then all reads and writes fail).
+// At startup pass free_it = false: .data is not reloaded on a CPU-only reset (UART loader), so
+// fd_data can still point into the previous run's heap. After a failed mount pass true.
+void	disk_forget(BYTE pdrv, int free_it) {
+	if (pdrv >= MAX_DRIVES)
+		return;
+	if (free_it && NULL != DRIVES[pdrv].fd_data)
+		free(DRIVES[pdrv].fd_data);
+	DRIVES[pdrv].fd_data = NULL;
+}
 
 DSTATUS	disk_initialize(
 	BYTE pdrv

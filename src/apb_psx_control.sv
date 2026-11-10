@@ -34,7 +34,18 @@ output logic [31:0] pad2_analog_o,
 output logic        memcard1_available_o,
 output logic        memcard2_available_o,
 input  logic        memcard1_written_i,     // APB_PCLK domain pulse: the PSX wrote card 1 data
-input  logic        memcard2_written_i
+input  logic        memcard2_written_i,
+
+// DDR3 path debug words, read unsynchronized (only meaningful while the logic stands still)
+input  logic [31:0]  ddr_dbg0_i,     // psx_ddr_adapter_cdc state
+input  logic [31:0]  ddr_dbg1_i,     // psx_ddr_adapter_cdc counters
+input  logic [31:0]  ddr_dbg2_i,     // PSX side DDR request lines
+input  logic [31:0]  ddr_dbg3_i,     // ddr_arbiter
+
+// frame buffer (HDMI) debug, see REG_FBDBG
+input  logic [31:0]  fb_dbg_i,       // [31:16] underrun lines, [15:0] max read latency (unsynchronized)
+input  logic [31:0]  fb_dbg_wr_i,    // write side: lost words, input FIFO high water, write wait
+output logic         fb_dbg_clear_o  // toggles on a write to REG_FBDBG with bit 31 set
 );
 
 localparam bit [5:0] REG_CONTROL    = 6'h00;
@@ -59,6 +70,19 @@ localparam bit [5:0] REG_PAD2_ANALOG = 6'h24;
 // write 1 to clear).
 localparam bit [5:0] REG_MEMCARD     = 6'h28;
 
+// DDR3 path debug (ro), see top.sv for the bit layout
+localparam bit [5:0] REG_DDRDBG0     = 6'h2C;
+localparam bit [5:0] REG_DDRDBG1     = 6'h30;
+localparam bit [5:0] REG_DDRDBG2     = 6'h34;
+localparam bit [5:0] REG_DDRDBG3     = 6'h38;
+// Frame buffer debug (HDMI output), two pages, all saturating and not synchronized (read twice).
+// Page 0, read path: [31:16] output lines shown while the DDR3 data for them had not arrived
+// (glitched lines), [15:0] longest DDR3 read burst latency in ddr_intf_clk cycles (87.5 MHz).
+// Page 1, write path (PSX picture into DDR3): [31:16] input words lost, [15:8] most words waiting in
+// the 32 word input FIFO, [7:0] longest wait of a queued write burst, 8 ddr_intf_clk cycles each.
+// Write: bit 0 selects the page to read, bit 31 set clears all counters.
+localparam bit [5:0] REG_FBDBG       = 6'h3C;
+
 typedef enum {
     SETUP,
     WRITE,
@@ -79,6 +103,10 @@ logic [31:0]        r_pad2_state;
 logic [31:0]        r_pad2_analog;
 logic [1:0]         r_mc_available;
 logic [1:0]         r_mc_dirty;
+logic               r_fb_dbg_clear;
+logic               r_fb_dbg_page;   // REG_FBDBG reads fb_dbg_i (0) or fb_dbg_wr_i (1)
+
+assign fb_dbg_clear_o       = r_fb_dbg_clear;
 
 assign psx_reset_o          = r_control[0];
 assign pause_o              = r_control[1];
@@ -129,6 +157,8 @@ always_ff @(posedge APB_PCLK or negedge APB_PRSTN) begin
         r_pad2_analog <= 0;
         r_mc_available <= 2'b00;   // no cards until firmware has loaded them
         r_mc_dirty <= 2'b00;
+        r_fb_dbg_clear <= 1'b0;
+        r_fb_dbg_page  <= 1'b0;
     end else begin
         case (apb_state)
         
@@ -150,6 +180,11 @@ always_ff @(posedge APB_PCLK or negedge APB_PRSTN) begin
                         REG_PAD2_STATE:     APB_PRDATA <= r_pad2_state;
                         REG_PAD2_ANALOG:    APB_PRDATA <= r_pad2_analog;
                         REG_MEMCARD:        APB_PRDATA <= {22'd0, r_mc_dirty, 6'd0, r_mc_available};
+                        REG_DDRDBG0:        APB_PRDATA <= ddr_dbg0_i;
+                        REG_DDRDBG1:        APB_PRDATA <= ddr_dbg1_i;
+                        REG_DDRDBG2:        APB_PRDATA <= ddr_dbg2_i;
+                        REG_DDRDBG3:        APB_PRDATA <= ddr_dbg3_i;
+                        REG_FBDBG:          APB_PRDATA <= r_fb_dbg_page ? fb_dbg_wr_i : fb_dbg_i;
                         default: begin end
                     endcase
                 end
@@ -175,6 +210,11 @@ always_ff @(posedge APB_PCLK or negedge APB_PRSTN) begin
                         REG_MEMCARD: begin
                             r_mc_available <= APB_PWDATA[1:0];
                             r_mc_dirty     <= r_mc_dirty & ~APB_PWDATA[9:8];
+                        end
+                        REG_FBDBG: begin    // bit 0: page to read, bit 31: clear the counters
+                            r_fb_dbg_page <= APB_PWDATA[0];
+                            if (APB_PWDATA[31])
+                                r_fb_dbg_clear <= ~r_fb_dbg_clear;
                         end
                         default: begin end
                     endcase

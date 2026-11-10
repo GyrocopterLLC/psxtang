@@ -21,6 +21,8 @@ SRC_DIRS := \
 ./sd				\
 ./drivers			\
 ./usb				\
+./cd				\
+./freertos			\
 
 BSP_DIRS := \
 $(BSP_DIR)/ae350 	\
@@ -77,7 +79,8 @@ INC_FLAGS := $(addprefix -I,$(INC_DIRS))
 # INC_FLAGS += -Ifreertos/portable/GCC/RISC-V/chip_specific_extensions/Andes_V5_RV32RV64
 FLAGS ?= -Og -mcmodel=medium -g3 -Wall -mcpu=a25 -ffunction-sections -fdata-sections -c -fmessage-length=0 -fno-builtin -fomit-frame-pointer -fno-strict-aliasing -MMD -MP
 # FLAGS ?= -Os -mcmodel=medium -Wall -mcpu=a25 -ffunction-sections -fdata-sections -c -fmessage-length=0 -fno-builtin -fomit-frame-pointer -fno-strict-aliasing -MMD -MP
-FLAGS += -DportasmHANDLE_INTERRUPT=mext_interrupt -DREF_TEST_CLK -DCPUFREQ=200000000
+# FreeRTOS: its trap handler calls portasmHANDLE_INTERRUPT for external interrupts (bsp interrupt.c)
+FLAGS += -DDATA_RESTORE_ADDR=0x03F00000 -DUSE_FREERTOS -DportasmHANDLE_INTERRUPT=freertos_ext_interrupt -DREF_TEST_CLK -DCPUFREQ=200000000
 
 CFLAGS = $(FLAGS) $(INC_FLAGS)
 ASFLAGS = $(FLAGS) $(INC_FLAGS)
@@ -85,7 +88,8 @@ AS = $(CROSS_COMPILE)gcc
 CC = $(CROSS_COMPILE)gcc
 
 USER_OBJS :=
-LIBS :=
+# thread-safe malloc under FreeRTOS: the allocator entry points go through rtos_glue.c
+LIBS := -Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=realloc
 
 SYMBOL_OUTPUTS += \
 $(BUILD_DIR)/$(TARGET_EXEC)_symbol.txt \

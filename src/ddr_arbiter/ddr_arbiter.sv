@@ -56,7 +56,10 @@ module ddr_arbiter
     output logic [DATA_WIDTH-1:0]   ddr_wr_data_o,
     output logic [STROBE_WIDTH-1:0] ddr_wr_strb_o,
     input  logic [DATA_WIDTH-1:0]   ddr_rd_data_i,
-    input  logic                    ddr_rd_data_valid_i
+    input  logic                    ddr_rd_data_valid_i,
+    // debug (read unsynchronized by the AE350): [3:0] selected port, [10:4] reads in flight,
+    // [11] port FIFO empty, [12] commands held (reads in flight at the limit)
+    output logic [15:0]             dbg_o
 );
 
 localparam NUM_PORTS = 4;
@@ -65,15 +68,16 @@ logic [NUM_PORTS-1:0] selected_port; // one-hot
 logic port1pend, port2pend, port3pend, port4pend;
 
 logic port1_req, port2_req, port3_req, port4_req;
+logic rd_hold; // too many reads in flight to track another one: no new commands (see read_port_fifo)
 assign port1_req = ddr1_rd_en_i || ddr1_wr_en_i;
 assign port2_req = ddr2_rd_en_i || ddr2_wr_en_i;
 assign port3_req = ddr3_rd_en_i || ddr3_wr_en_i;
 assign port4_req = ddr4_rd_en_i || ddr4_wr_en_i;
 
-assign ddr1_busy_o = ddr_busy_i || (!selected_port[0]);
-assign ddr2_busy_o = ddr_busy_i || (!selected_port[1]);
-assign ddr3_busy_o = ddr_busy_i || (!selected_port[2]);
-assign ddr4_busy_o = ddr_busy_i || (!selected_port[3]);
+assign ddr1_busy_o = ddr_busy_i || rd_hold || (!selected_port[0]);
+assign ddr2_busy_o = ddr_busy_i || rd_hold || (!selected_port[1]);
+assign ddr3_busy_o = ddr_busy_i || rd_hold || (!selected_port[2]);
+assign ddr4_busy_o = ddr_busy_i || rd_hold || (!selected_port[3]);
 
 assign ddr1_rd_data_o = ddr_rd_data_i;
 assign ddr2_rd_data_o = ddr_rd_data_i;
@@ -154,6 +158,11 @@ always_comb begin
         ddr_wr_data_o = ddr4_wr_data_i;
         ddr_wr_strb_o = ddr4_wr_strb_i;
     end
+
+    if (rd_hold) begin
+        ddr_wr_en_o = 0;
+        ddr_rd_en_o = 0;
+    end
 end
 
 // read valid logic - a bit trickier than the other muxes.
@@ -165,6 +174,25 @@ end
 
 logic [NUM_PORTS-1:0] read_fifo_out;
 logic read_fifo_wr_en;
+logic [6:0] read_fifo_wnum;
+logic read_fifo_empty;
+
+assign dbg_o = {3'd0, rd_hold, read_fifo_empty, read_fifo_wnum, selected_port};
+
+// Every read in flight waits in read_port_fifo until its data comes back, so the data goes to the
+// port that asked. The DDR3 controller takes more than 64 reads when it is slow to answer (the frame
+// buffer alone reads up to 6 bursts of 9 words ahead), and a read taken while the FIFO was full was
+// not recorded: from then on read data went to the wrong ports, and the AE350 waited forever for its
+// own (until DDR3 init resets the arbiter, so a CPU reset did not help). Hold new commands while the
+// FIFO is nearly full. Wnum and rd_hold are both registered: when the count reaches RD_HOLD_AT, at
+// most one more read is taken before the hold applies.
+localparam int RD_HOLD_AT = 56;
+always_ff @(posedge ddr_clk_i or negedge rstn_i) begin
+    if (!rstn_i)
+        rd_hold <= 1'b0;
+    else
+        rd_hold <= (read_fifo_wnum >= 7'(RD_HOLD_AT));
+end
 
 // assign read_fifo_wr_en = (ddr1_rd_en_i && (!ddr1_busy_o))
 //                     || (ddr2_rd_en_i && (!ddr2_busy_o))
@@ -188,8 +216,8 @@ fifo_sc_ssram #(
     .AlmostFullClrTh(13),
     .Almost_Empty(),
     .Almost_Full(),
-    .Wnum(),
-    .Empty(),
+    .Wnum(read_fifo_wnum),
+    .Empty(read_fifo_empty),
     .Full()
 );
 

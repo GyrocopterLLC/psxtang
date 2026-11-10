@@ -75,6 +75,7 @@ extern "C" {
  */
 #define IRQ_USB1_SOURCE                                 IRQ_GP0_SOURCE  // EXT_INT[0], USB host port 1 DONE
 #define IRQ_USB2_SOURCE                                 IRQ_GP1_SOURCE  // EXT_INT[1], USB host port 2 DONE
+#define IRQ_CD_SOURCE                                   IRQ_GP2_SOURCE  // EXT_INT[2], CD bridge sector request (not used yet, the firmware polls)
 
 /*
  * Handlers for the sources above. Define them in the application to replace the default

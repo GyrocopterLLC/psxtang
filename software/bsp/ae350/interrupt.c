@@ -117,8 +117,11 @@ void mext_interrupt(unsigned int irq_source)
 		return;
 	}
 
-	/* Enable interrupts in general to allow nested */
+#ifndef USE_FREERTOS
+	/* Enable interrupts in general to allow nested (not under FreeRTOS: its trap handler switches
+	   to the one interrupt stack on every entry, so a nested interrupt would overwrite it) */
 	HAL_MIE_ENABLE();
+#endif
 
 	/* Do interrupt handler (sources past the table go to the default handler) */
 	current_irq_source = irq_source;
@@ -133,9 +136,20 @@ void mext_interrupt(unsigned int irq_source)
 
 	__nds__plic_complete_interrupt(irq_source);
 
+#ifndef USE_FREERTOS
 	/* Disable interrupt in general to restore context */
 	HAL_MIE_DISABLE();
+#endif
 }
+
+#ifdef USE_FREERTOS
+/* FreeRTOS trap handler entry for machine external interrupts (portasmHANDLE_INTERRUPT): it passes
+   mcause, not the PLIC source, so claim the source here (as trap.c does without FreeRTOS). */
+void freertos_ext_interrupt(void)
+{
+	mext_interrupt(__nds__plic_claim_interrupt());
+}
+#endif
 
 void irq_source_enable(unsigned int source, unsigned int priority)
 {

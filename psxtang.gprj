@@ -56,6 +56,8 @@
         <File path="src/hdmi/serializer.sv" type="file.verilog" enable="1"/>
         <File path="src/hdmi/source_product_description_info_frame.sv" type="file.verilog" enable="1"/>
         <File path="src/hdmi/tmds_channel.sv" type="file.verilog" enable="1"/>
+        <File path="src/osd/osd.sv" type="file.verilog" enable="1"/>
+        <File path="src/osd/osd_apb.sv" type="file.verilog" enable="1"/>
         <File path="src/pll_init.v" type="file.verilog" enable="1"/>
         <File path="src/psx_top.sv" type="file.verilog" enable="0"/>
         <File path="src/reset_sync.sv" type="file.verilog" enable="1"/>
@@ -86,6 +88,7 @@
         <File path="src/uart_loader_adc_dual.sv" type="file.verilog" enable="1"/>
         <File path="src/usb_host_wb.sv" type="file.verilog" enable="1"/>
         <File path="src/usb_softphy.v" type="file.verilog" enable="1"/>
+        <File path="src/cd_bridge.vhd" type="file.vhdl" enable="1"/>
         <File path="src/cdc_fifo.vhd" type="file.vhdl" enable="1" library="mem"/>
         <File path="src/gowin_multalu/gowin_multalu_gte.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/RamMLAB.vhd" type="file.vhdl" enable="1" library="mem"/>
@@ -107,6 +110,7 @@
         <File path="src/psx/dpram_mdec_11x64.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_memcard.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/dpram_same.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/dpram_wt.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/exp2.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/export.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/gpu/divider.vhd" type="file.vhdl" enable="1"/>
@@ -152,8 +156,8 @@
         <File path="src/psx/memorymux.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/pJoypad.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/psx_ddr_adapter_cdc.vhd" type="file.vhdl" enable="1"/>
-        <File path="src/psx/psx_top_old.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/psx_top.vhd" type="file.vhdl" enable="1"/>
+        <File path="src/psx/psx_top_old.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/savestate_stub.vhd" type="file.vhdl" enable="1"/>
         <File path="src/psx/savestates.vhd" type="file.vhdl" enable="0"/>
         <File path="src/psx/sio.vhd" type="file.vhdl" enable="1"/>

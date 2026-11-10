@@ -38,7 +38,11 @@ module fb_write_control #
     output logic                    vin_buf_data_flush_o, // FIFO flush command
     output logic [9:0]              vin_line_length_o, // Line length in number of memory words, calculated after first line
 
-    output logic [1:0]              vin_frame_slot_o // triple buffering uses 3 slots. Increment on Vsync
+    output logic [1:0]              vin_frame_slot_o, // triple buffering uses 3 slots. Increment on Vsync
+    // what the output side may show: the slots holding the newest COMPLETE even and odd field (the
+    // same slot for progressive video). Changed only when a field completes, see the vsync handling.
+    output logic [1:0]              vin_rd_even_slot_o,
+    output logic [1:0]              vin_rd_odd_slot_o
 );
 
 // tabs = 4 spaces
@@ -67,6 +71,10 @@ logic [BURST_ADDR_WIDTH-1 : 0] i_burst_pos;
 logic [9:0]             i_burst_start_pixel;
 logic [9:0]             i_burst_start_word;
 logic [8:0]             i_current_line;
+// field flag of the field being written, taken at its first pixel (the flag is steady during
+// active lines; when it flips relative to vsync, or how the two are delayed on the way here, then
+// does not matter for deciding at vsync which field just completed)
+logic                   i_field_odd;
 
 `ifdef FLUSH_AT_DATA_END
 // don't let us flush the fifo RIGHT after a normal BURST_SIZE write has occurred
@@ -94,7 +102,10 @@ assign i_vsync_rising = vin_vsync_i & (!i_vsync1);
 always_ff @(posedge vin_clk_i or negedge rstn_i) begin
     if (!rstn_i) begin
         i_current_line <= 0;
+        i_field_odd <= 0;
         vin_frame_slot_o <= 0;
+        vin_rd_even_slot_o <= 2'd2;
+        vin_rd_odd_slot_o <= 2'd2;
         i_burst_pos <= 0;
         i_burst_start_pixel <= 0;
         i_burst_start_word <= 0;
@@ -122,6 +133,8 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
 `endif
 
         if(vin_ce_i && vin_de_i) begin
+            if (i_current_line == 0 && i_burst_start_pixel == 0 && i_burst_pos == 0)
+                i_field_odd <= vin_interlaced_frame_i;
             i_burst_pos <= i_burst_pos + 1;
             vin_buf_wr_en_o <= 1;
             vin_buf_data_o <= {vin_r_i, vin_g_i, vin_b_i};
@@ -193,11 +206,27 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
         end
         if (i_vsync_rising) begin
             i_current_line <= 0;
+            // Publish the field that just completed to the output side. A slot holds an even field and
+            // then an odd one (the slot only moves on after the odd field), so after an even field in
+            // slot s the output shows even lines from s and odd lines from s-1, and after the odd field
+            // both from s. The writer does not touch either of those for at least two more fields,
+            // which covers one output frame (60 Hz output, 59.94 Hz input).
+            // i_field_odd names the field just drawn (taken at its first pixel), whenever the GPU
+            // flips its field flag during blanking.
+            if ((!vin_interlace_active_i) && (i_current_line == vin_height_i)) begin
+                vin_rd_even_slot_o <= vin_frame_slot_o;
+                vin_rd_odd_slot_o  <= vin_frame_slot_o;
+            end else if ((vin_interlace_active_i) && (i_current_line == (vin_height_i >> 1))) begin
+                if (i_field_odd)
+                    vin_rd_odd_slot_o  <= vin_frame_slot_o;
+                else
+                    vin_rd_even_slot_o <= vin_frame_slot_o;
+            end
             // increment frame slot only if we received a full image -> we're on the final line
             // interlaced can only increment frame slot if it just finished the second half (odd lines)
             // of a frame
             if ( ((!vin_interlace_active_i) && (i_current_line == vin_height_i)) ||
-                 ((vin_interlace_active_i) && (i_current_line == (vin_height_i >> 1)) && (vin_interlaced_frame_i)) ) begin
+                 ((vin_interlace_active_i) && (i_current_line == (vin_height_i >> 1)) && (i_field_odd)) ) begin
                 case (vin_frame_slot_o)
                 2'd0:       vin_frame_slot_o <= 2'd1;
                 2'd1:       vin_frame_slot_o <= 2'd2;

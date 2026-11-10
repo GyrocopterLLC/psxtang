@@ -1,1 +1,7 @@
 /impl/
+*.fst
+*.log
+*.jpg
+software/psxtang-firmware/build/
+sim_build*
+__pycache__

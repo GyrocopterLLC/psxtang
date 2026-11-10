@@ -222,6 +222,8 @@ logic               apb2sdram_pslverr;
 logic               apb2sdram_pready;
 logic               apb_psx_control_psel;
 logic   [31:0]      apb_psx_control_prdata;
+logic               osd_psel;               // OSD at APB offset 0x60..0x7F (osd_apb)
+logic   [31:0]      osd_prdata;
 logic               apb_psx_control_pslverr;
 logic               apb_psx_control_pready;
 logic   [6:0]       apb_psx_control_paddr;  // APB_PADDR - 0x20: offset within its 64 byte window
@@ -262,6 +264,11 @@ logic               vout_de, vout_hs, vout_vs;
 logic   [7:0]       vout_r, vout_g, vout_b;
 logic   [10:0]      cx; // currently outputting x coordinate
 logic   [ 9:0]      cy; // currently outputting y coordinate
+// after the OSD (osd_apb: the frame buffer's video 4 clocks later, menu drawn in), to fb_to_hdmi
+logic               hdmi_de, hdmi_hs, hdmi_vs;
+logic   [7:0]       hdmi_r, hdmi_g, hdmi_b;
+logic   [10:0]      hdmi_cx;
+logic   [ 9:0]      hdmi_cy;
 
 // logic               clk_audio; // 32kHz enable signal (not actually a clock)
 // logic [$clog2(AUDIO_DELAY)-1:0] audio_divider;
@@ -282,12 +289,16 @@ assign APB_PSLVERR = 1'b0;
 always_comb begin
     apb2sdram_psel = 0;
     apb_psx_control_psel = 0;
+    osd_psel = 0;
     if(APB_PSEL && (APB_PADDR[7:5] == 3'b000)) begin // APB2SDRAM at offset 0x00
         apb2sdram_psel = 1;
         APB_PRDATA = apb2sdram_prdata;
     end else if(APB_PSEL && (APB_PADDR[7:5] == 3'b001 || APB_PADDR[7:5] == 3'b010)) begin // APB_PSX_CONTROL at offset 0x20..0x5F
         apb_psx_control_psel = 1;
         APB_PRDATA = apb_psx_control_prdata;
+    end else if(APB_PSEL && (APB_PADDR[7:5] == 3'b011)) begin // OSD at offset 0x60..0x7F
+        osd_psel = 1;
+        APB_PRDATA = osd_prdata;
     end else begin
         APB_PRDATA = 32'h0;
     end
@@ -319,8 +330,8 @@ logic               sd_stall;       // sd controller output
 logic               sd_ack;         // sd controller output
 logic   [31:0]      sd_rdata;       // sd controller output
 
-// EXTS wishbone bus from ahb2wb, shared by the SD controller (offset 0x0000) and the USB hosts
-// (port 1 at offset 0x1000, port 2 at 0x2000)
+// EXTS wishbone bus from ahb2wb, shared by the SD controller (offset 0x0000), the USB hosts
+// (port 1 at offset 0x1000, port 2 at 0x2000) and the CD image bridge (0x3000)
 logic               exts_wb_cyc;
 logic               exts_wb_stb;
 logic               exts_wb_we;
@@ -346,6 +357,25 @@ logic               usb2_stall;
 logic               usb2_ack;
 logic   [31:0]      usb2_rdata;
 logic               usb2_irq;
+
+// CD image bridge (EXTS offset 0x3000, see cd_bridge.vhd)
+logic               cd_cyc;
+logic               cd_stb;
+logic               cd_stall;
+logic               cd_ack;
+logic   [31:0]      cd_rdata;
+logic               cd_irq;
+logic               cd_has_cd;          // psx_clk1x domain, from cd_bridge
+logic               cd_lid_open;
+logic               cd_fast;
+logic   [31:0]      cd_trackinfo_data;
+logic   [8:0]       cd_trackinfo_addr;
+logic               cd_trackinfo_write;
+logic               cd_hps_req;         // psx_clk1x domain, from cd_top
+logic   [31:0]      cd_hps_lba;
+logic               cd_hps_ack;
+logic               cd_hps_write;
+logic   [15:0]      cd_hps_data;
 
 // AE350 user interrupts (PLIC sources GP0..GP15 for EXT_INT[0..15])
 logic   [15:0]      ext_int;
@@ -391,6 +421,14 @@ assign ddr_cmd_en = (mem_wr_en || mem_rd_en) & (!mem_busy);
 assign ddr_wdata_en = (mem_wr_en) && (!mem_busy);
 assign ddr_wdata_mask = ~mem_be;
 assign ddr_cmd = mem_rd_en;
+
+// DDR3 path debug words (see the ddr_arbiter instance)
+logic   [31:0]      ddr_dbg0, ddr_dbg1, ddr_dbg2, ddr_dbg3;
+logic   [15:0]      arb_dbg;
+// frame buffer read path debug (apb_psx_control REG_FBDBG)
+logic               fb_dbg_clear;
+logic   [15:0]      fb_dbg_underrun_lines, fb_dbg_max_rd_latency;
+logic   [31:0]      fb_dbg_wr;
 
 // PSX DDR memory bus
 logic               PSXDDR_BUSY;
@@ -645,6 +683,7 @@ ahb_to_mem_adapter u_ahb_mem_adpt(
 psx_ddr_adapter_cdc u_psx_ddr_adapter_cdc
 (
     .rstn_i(ddr_init_done),
+    .psx_reset_i(psx_reset),    // a PSX reset also ends a stuck PSX side request (see the adapter)
 
     .psx_clk_i(psx_clk2x),
     .psx_busy_o(PSXDDR_BUSY),
@@ -665,7 +704,10 @@ psx_ddr_adapter_cdc u_psx_ddr_adapter_cdc
     .ddr_wr_data_o(psx_mem_wrdata),
     .ddr_byte_enable_o(psx_mem_wrstrb),
     .ddr_rd_data_i(psx_mem_rddata),
-    .ddr_rd_data_valid_i(psx_mem_rdvalid)
+    .ddr_rd_data_valid_i(psx_mem_rdvalid),
+
+    .dbg_state_o(ddr_dbg0),
+    .dbg_count_o(ddr_dbg1)
 );
 
 ddr_arbiter u_arb
@@ -726,8 +768,21 @@ ddr_arbiter u_arb
     .ddr_wr_data_o(ddr_wr_data),
     .ddr_wr_strb_o(mem_be),
     .ddr_rd_data_i(ddr_rd_data),
-    .ddr_rd_data_valid_i(ddr_rd_valid)
+    .ddr_rd_data_valid_i(ddr_rd_valid),
+
+    .dbg_o(arb_dbg)
 );
+
+// DDR3 path debug words for the AE350 (apb_psx_control DDRDBG0..3, firmware "ddrdbg"). Read without
+// synchronization: they only make sense while the path is stuck.
+//   DDRDBG0: psx_ddr_adapter_cdc state (see its dbg_state_o)
+//   DDRDBG1: [15:0] read commands issued by the adapter, [31:16] read words it received
+//   DDRDBG2: [31] RD [30] WE [29] BUSY [28] DOUT_READY [27:20] BURSTCNT [19:0] ADDR[22:3] (PSX side)
+//   DDRDBG3: [31:24] rd/wr request of fb, AE350, psx, loader ports, [23] mem_busy [22] cmd_ready
+//            [21] data_ready, [15:0] arbiter (selected port, reads in flight, port FIFO empty)
+assign ddr_dbg2 = {PSXDDR_RD, PSXDDR_WE, PSXDDR_BUSY, PSXDDR_DOUT_READY, PSXDDR_BURSTCNT, PSXDDR_ADDR[22:3]};
+assign ddr_dbg3 = {fb_mem_rden, fb_mem_wren, rv_mem_rden, rv_mem_wren, psx_mem_rden, psx_mem_wren,
+                   ldr_mem_rden, ldr_mem_wren, mem_busy, ddr_cmd_ready, ddr_data_ready, 5'd0, arb_dbg};
 
 logic adc_lrc_rstn, adc_lrc_adcreq, adc_lrc_adcrdy;
 logic [13:0] adc_lrc_adcvalue;
@@ -893,14 +948,14 @@ ahb2wb_pipelined #(.AW(32), .DW(32)) u_ahb2wb (
     .data_i(exts_wb_rdata)
 );
 
-// EXTS address decode: bits [13:12] select the target, 0 SD card, 1 USB port 1, 2 USB port 2
-// (3 is unused and goes to the SD controller). The bridge passes read addresses straight
-// through from HADDR, so the address can already show the next access when the ack comes back;
+// EXTS address decode: bits [13:12] select the target, 0 SD card, 1 USB port 1, 2 USB port 2,
+// 3 CD image bridge. ahb2wb_pipelined registers every request, so stb / address come from
+// flops, but the address can already show the next access when the ack comes back;
 // the target is latched when the request is accepted and ack / read data are routed by it.
-localparam logic [1:0] EXTS_SD = 2'd0, EXTS_USB1 = 2'd1, EXTS_USB2 = 2'd2;
+localparam logic [1:0] EXTS_SD = 2'd0, EXTS_USB1 = 2'd1, EXTS_USB2 = 2'd2, EXTS_CD = 2'd3;
 logic [1:0] exts_addr_sel;
 logic [1:0] exts_route = EXTS_SD;
-assign exts_addr_sel = (sd_ahb_bus_addr[13:12] == 2'd3) ? EXTS_SD : sd_ahb_bus_addr[13:12];
+assign exts_addr_sel = sd_ahb_bus_addr[13:12];
 
 always_ff @(posedge EXTS_HCLK)
     if (exts_wb_stb && !exts_wb_stall)
@@ -920,22 +975,59 @@ assign usb_stb  = exts_wb_stb && (exts_addr_sel == EXTS_USB1);
 assign usb_cyc  = exts_wb_cyc && (exts_cyc_target == EXTS_USB1);
 assign usb2_stb = exts_wb_stb && (exts_addr_sel == EXTS_USB2);
 assign usb2_cyc = exts_wb_cyc && (exts_cyc_target == EXTS_USB2);
+assign cd_stb   = exts_wb_stb && (exts_addr_sel == EXTS_CD);
+assign cd_cyc   = exts_wb_cyc && (exts_cyc_target == EXTS_CD);
 
 always_comb begin
     case (exts_addr_sel)
         EXTS_USB1: exts_wb_stall = usb_stall;
         EXTS_USB2: exts_wb_stall = usb2_stall;
+        EXTS_CD:   exts_wb_stall = cd_stall;
         default:   exts_wb_stall = sd_stall;
     endcase
     case (exts_route)
         EXTS_USB1: begin exts_wb_ack = usb_ack;  exts_wb_rdata = usb_rdata;  end
         EXTS_USB2: begin exts_wb_ack = usb2_ack; exts_wb_rdata = usb2_rdata; end
+        EXTS_CD:   begin exts_wb_ack = cd_ack;   exts_wb_rdata = cd_rdata;   end
         default:   begin exts_wb_ack = sd_ack;   exts_wb_rdata = sd_rdata;   end
     endcase
 end
 
-// USB host DONE interrupts to the AE350 PLIC: EXT_INT[0] (GP0) port 1, EXT_INT[1] (GP1) port 2
-assign ext_int = {14'd0, usb2_irq, usb_irq};
+// AE350 PLIC interrupts: EXT_INT[0] (GP0) USB port 1 DONE, EXT_INT[1] (GP1) USB port 2 DONE,
+// EXT_INT[2] (GP2) CD sector request
+assign ext_int = {13'd0, cd_irq, usb2_irq, usb_irq};
+
+// CD image bridge: the AE350 answers cd_top's sector requests from the disc image on the SD card
+cd_bridge u_cd_bridge (
+    .wb_clk_i(EXTS_HCLK),
+    .wb_rst_i(~EXTS_HRSTN),
+    .wb_cyc_i(cd_cyc),
+    .wb_stb_i(cd_stb),
+    .wb_we_i(exts_wb_we),
+    .wb_adr_i(sd_ahb_bus_addr[11:0]),
+    .wb_dat_i(exts_wb_wdata),
+    .wb_stall_o(cd_stall),
+    .wb_ack_o(cd_ack),
+    .wb_dat_o(cd_rdata),
+    .irq_o(cd_irq),
+
+    .clk1x(psx_clk1x),
+    .psx_reset_i(psx_reset),
+
+    .hasCD_o(cd_has_cd),
+    .LIDopen_o(cd_lid_open),
+    .fastCD_o(cd_fast),
+
+    .trackinfo_data_o(cd_trackinfo_data),
+    .trackinfo_addr_o(cd_trackinfo_addr),
+    .trackinfo_write_o(cd_trackinfo_write),
+
+    .cd_hps_req_i(cd_hps_req),
+    .cd_hps_lba_i(cd_hps_lba),
+    .cd_hps_ack_o(cd_hps_ack),
+    .cd_hps_write_o(cd_hps_write),
+    .cd_hps_data_o(cd_hps_data)
+);
 
 assign sd_addr = sd_ahb_bus_addr[4:2]; // 3 bit address, and word-aligned. So we should drop the two lowest bits.
 
@@ -1131,7 +1223,16 @@ apb_psx_control u_apb_psx_control
     .memcard1_available_o(memcard1_available),
     .memcard2_available_o(memcard2_available),
     .memcard1_written_i(memcard1_written_apb),
-    .memcard2_written_i(memcard2_written_apb)
+    .memcard2_written_i(memcard2_written_apb),
+
+    .ddr_dbg0_i(ddr_dbg0),
+    .ddr_dbg1_i(ddr_dbg1),
+    .ddr_dbg2_i(ddr_dbg2),
+    .ddr_dbg3_i(ddr_dbg3),
+
+    .fb_dbg_i({fb_dbg_underrun_lines, fb_dbg_max_rd_latency}),
+    .fb_dbg_wr_i(fb_dbg_wr),
+    .fb_dbg_clear_o(fb_dbg_clear)
 );
 
 // PSX card writes to the APB side's dirty flags. A card save writes one byte at a time over the serial
@@ -1189,6 +1290,8 @@ assign psx_g = '0;
 assign psx_b = '0;
 assign memcard1_written_psx = 1'b0;
 assign memcard2_written_psx = 1'b0;
+assign cd_hps_req = 1'b0;
+assign cd_hps_lba = '0;
 `else
 
 typedef struct {
@@ -1422,19 +1525,19 @@ psx_top upsx
 
     .region(2'b00),
     .region_out(),
-    .hasCD(1'b0),
-    .fastCD(1'b0),
-    .LIDopen(1'b0),
-    .trackinfo_data(32'h0),
-    .trackinfo_addr(9'h0),
-    .trackinfo_write(1'b0),
+    .hasCD(cd_has_cd),
+    .fastCD(cd_fast),
+    .LIDopen(cd_lid_open),
+    .trackinfo_data(cd_trackinfo_data),
+    .trackinfo_addr(cd_trackinfo_addr),
+    .trackinfo_write(cd_trackinfo_write),
     .resetFromCD(),
-    .cd_hps_req(),
-    .cd_hps_lba(),
+    .cd_hps_req(cd_hps_req),
+    .cd_hps_lba(cd_hps_lba),
     .cd_hps_lba_sim(),
-    .cd_hps_ack(1'b0),
-    .cd_hps_write(1'b0),
-    .cd_hps_data(16'h0),
+    .cd_hps_ack(cd_hps_ack),
+    .cd_hps_write(cd_hps_write),
+    .cd_hps_data(cd_hps_data),
 
     .spuram_dataWrite(),
     .spuram_Adr(),
@@ -1599,7 +1702,12 @@ u_fb (
     .mem_addr_o(fb_mem_addr[23:4]), // 128 bit addressing (16-byte increments)
     .mem_wr_data_o(fb_mem_wrdata),
     .mem_rd_data_i(fb_mem_rddata),
-    .mem_rd_data_valid_i(fb_mem_rdvalid)
+    .mem_rd_data_valid_i(fb_mem_rdvalid),
+
+    .dbg_clear_i(fb_dbg_clear),
+    .dbg_underrun_lines_o(fb_dbg_underrun_lines),
+    .dbg_max_rd_latency_o(fb_dbg_max_rd_latency),
+    .dbg_wr_o(fb_dbg_wr)
 );
 
 // Audio simulator
@@ -1706,6 +1814,36 @@ always_ff @(posedge clkhdmi) begin
 end
 assign hdmi_audio_clock = audio_tick_delay[2];
 
+// On-screen display (menus from the AE350) over the frame buffer's picture
+osd_apb u_osd (
+    .APB_PCLK,
+    .APB_PRSTN,
+    .APB_PSEL(osd_psel),
+    .APB_PENABLE,
+    .APB_PWRITE,
+    .APB_PADDR(APB_PADDR[4:0]),
+    .APB_PWDATA,
+    .APB_PRDATA(osd_prdata),
+
+    .clk_video(clkhdmi),
+    .r_i(vout_r),
+    .g_i(vout_g),
+    .b_i(vout_b),
+    .de_i(vout_de),
+    .hs_i(vout_hs),
+    .vs_i(vout_vs),
+    .cx_i(cx),
+    .cy_i(cy),
+    .r_o(hdmi_r),
+    .g_o(hdmi_g),
+    .b_o(hdmi_b),
+    .de_o(hdmi_de),
+    .hs_o(hdmi_hs),
+    .vs_o(hdmi_vs),
+    .cx_o(hdmi_cx),
+    .cy_o(hdmi_cy)
+);
+
 // HDMI output.
 logic [2:0] tmds;
 logic tmdsClk;
@@ -1726,17 +1864,17 @@ u_hdmi
     .clk_pixel(clkhdmi),
     .clk_audio(hdmi_audio_clock),
 //    .rgb({r, g, b}),
-    .pixel_r(vout_r),
-    .pixel_g(vout_g),
-    .pixel_b(vout_b),
+    .pixel_r(hdmi_r),
+    .pixel_g(hdmi_g),
+    .pixel_b(hdmi_b),
     .reset(~(RESETN)),
     .audio_sample_word('{hdmi_audio_l, hdmi_audio_r}),
     .tmds(tmds),
     .tmds_clock(tmdsClk),
-    .cx(cx),
-    .cy(cy),
-    .hsync(vout_hs),
-    .vsync(vout_vs),
+    .cx(hdmi_cx),
+    .cy(hdmi_cy),
+    .hsync(hdmi_hs),
+    .vsync(hdmi_vs),
     .frame_width(),
     .frame_height(),
     .screen_width(),

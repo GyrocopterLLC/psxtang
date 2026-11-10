@@ -36,6 +36,7 @@
 #include "cache.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include "ff.h"
@@ -44,6 +45,12 @@
 #include "psx_control.h"
 #include "psx_intf.h"
 #include "usb_app.h"
+#include "cd_image.h"
+#include "delay_util.h"
+#include "FreeRTOS.h"
+#include "task.h"
+#include "rtos_glue.h"
+#include "osd.h"
 
 typedef enum {
 	ASZ_None = '\0',
@@ -107,9 +114,19 @@ int mkdir_p_vramdumps(); // create a folder, skip if exists
 int mkdir_p_sdramdumps(); // create a folder, skip if exists
 
 void usb_host_console(void);
+void osd_console(const char* arg, const char* line);
 void load_exe(const char* filename);
 void memcard_load(unsigned card, const char* filename);
 void memcard_save(unsigned card, const char* filename);
+void background_tasks(void);
+bool console_rx_ready(void);
+const char* line_arg(const char* line, int n);
+void cd_check_ram(int lba);
+void psx_cdtest_log(void);
+void ddr_debug_print(void);
+void fb_debug_print(bool clear);
+void ddr_test(unsigned passes);
+uint32_t hcd_psxtang_lost_starts(uint8_t p);
 
 // GPIO callback event
 void gpio_callback(uint32_t event)
@@ -127,6 +144,8 @@ int uart_scan(char* buffer, int max_size, bool echo) {
 	char c = 0;
 	int length = 0;
 	while(true) {
+		// wait for input without using the CPU (the CD and USB tasks run meanwhile)
+		while (!console_rx_ready()) vTaskDelay(1);
 		c = uart_getc();
 		if (c == '\b') { // backspace
 			if(length != 0) {
@@ -213,24 +232,51 @@ int demo_led(void)
 }
 */
 
-int main(void)
+// FreeRTOS tasks (priorities: higher number runs first; idle is 0)
+#define CD_TASK_PRIO        4   // answers cd_top's sector requests within a tick
+#define USB_TASK_PRIO       3   // USB host stack, 1 ms polling plus the controllers' interrupts
+#define CONSOLE_TASK_PRIO   1   // UART command line; busy loops in commands only delay this task
+
+#define CD_TASK_STACK       (4 * 1024)      // words
+#define USB_TASK_STACK      (4 * 1024)
+#define CONSOLE_TASK_STACK  (16 * 1024)
+
+static void cd_task(void* arg)
 {
-	char buffer[64];
+    (void)arg;
+    for (;;) {
+        cd_image_service();
+        vTaskDelay(1);
+    }
+}
+
+static void usb_task(void* arg)
+{
+    (void)arg;
+    if (!usb_app_init()) {
+        printf("USB host stack failed to start.\n");
+        vTaskDelete(NULL);
+    }
+    for (;;) {
+        usb_app_task();
+        vTaskDelay(1);
+    }
+}
+
+static void console_task(void* arg)
+{
+	char buffer[256];
+	char line[256];       // unsplit copy, for file names with spaces (see line_arg)
 	char strtok_delimiter[] = " ";
 	int length = 0;
 
-	access_size = ASZ_Word;
-
-	uart_init(38400);
-	printf("PSXTANG console program\n");
-	printf("Compiled %s %s\n", __DATE__,__TIME__);
-	printf("Oscillator frequency: %d MHz\n", OSCFREQ/1000000);
-	printf("CPU frequency: %d MHz\n", CPUFREQ/1000000);
+	(void)arg;
 	for(;;) {
 		printf("BUS_EXPLORER:> ");
-		length = uart_scan(buffer, 64, 1);
+		length = uart_scan(buffer, sizeof(buffer), 1);
 		printf("\n");
 		if(!length) continue; // nothing to be done
+		strcpy(line, buffer);
 
 		char* command;
 		char* arg0;
@@ -253,10 +299,22 @@ int main(void)
 			" write [address] [value]      - write [value] to [address]\n"
 			" dump [address]               - hex dump bytes + ASCII starting at [address]\n"
 			" sync                         - synchronize with main memory\n"
-			" usbhost                      - run the USB host stack, print HID reports (any key stops)\n"
+			" usbhost                      - USB host status (the stack always runs in the background)\n"
+			" tasks                        - FreeRTOS tasks: state, free stack, heap use\n"
+			" osd [on|off|clear|demo|print <row> <text>]  - on-screen display test\n"
 			" loadexe [file]               - load a PS-X EXE from the SD card and boot it\n"
 			" mcload [1|2] [file]          - load a 128 KB .mcd memory card image and insert it\n"
 			" mcsave [1|2] [file]          - save memory card 1 or 2 to a file on the SD card\n"
+			" cdload [file.cue]            - insert a CD image (.cue with BINARY tracks) and restart the PSX\n"
+			" cdswap [file.cue]            - change the disc without a restart (multi-disc games)\n"
+			" cdeject                      - take the CD out\n"
+			" cdlid [open|close]           - open or close the CD lid (disc swaps)\n"
+			" cdstat                       - show the CD tracks and sector request counters\n"
+			" cdcheck [lba]                - look for a disc sector (default 154) in PSX RAM\n"
+			" psxlog                       - print the log of cdtest.exe (PSX RAM 0x120000)\n"
+			" ddrdbg                       - show the PSX DDR3 path state (run it 2-3 times when frozen)\n"
+			" fbdbg [clear]                - HDMI frame buffer: glitched lines, DDR3 read / write waits\n"
+			" ddrtest [passes]             - check DDR3 data: write and read back 1 MB at 07000000\n"
 			"\n"
 			"NOTE: [address], [num] and [value] are 32-bit hexadecimal numbers without prefix.\n"
 			"      If less than 8 hex chars are entered the remaining MSBs are filled with zeros.\n"
@@ -327,6 +385,7 @@ int main(void)
             printf("sd card mount ok.\n");
             } else {
             printf("sd card mount error: %d\n", ((int)fres));
+            disk_forget(0, 1); // start the card over on the next try
             }
             retries--;
         }
@@ -377,7 +436,14 @@ int main(void)
         FILINFO fno;
         int nfile, ndir;
         DIR dir;
-        fres = f_opendir(&dir, "SD:");
+        char dirpath[64] = "SD:";
+
+        // optional subdirectory
+        if (arg0 != NULL) {
+            strncat(dirpath, arg0, 64 - strlen(dirpath) - 1);
+        }
+
+        fres = f_opendir(&dir, dirpath);
         if (fres == FR_OK) {
             nfile = ndir = 0;
             for(;;) {
@@ -596,10 +662,10 @@ int main(void)
 
         else if (!strcmp(command, "dumpfile")) {
             if ((arg0 == NULL) || (arg1 == NULL)) {
-                printf("Insufficient arguments. Usage:\nloadfile <filename> <start address hex>\n");
+                printf("Insufficient arguments. Usage:\ndumpfile <filename> <start address hex>\n");
             } else {
                 // load file from sd card
-                char filepath[64] = "SD:";
+                char filepath[256] = "SD:";
                 strcat(filepath, arg0);
                 uint32_t startaddr = (uint32_t)hexstr2uint64(arg1, 8);
                 FIL fp;
@@ -720,7 +786,7 @@ int main(void)
             printf("Insufficient arguments. Usage:\nloadfile <filename> <start address hex>\n");
         } else {
             // load file from sd card
-            char filepath[64] = "SD:";
+            char filepath[256] = "SD:";
             strcat(filepath, arg0);
             uint32_t loadaddr = (uint32_t)hexstr2uint64(arg1, 8);
 
@@ -781,7 +847,7 @@ int main(void)
                 printf("Insufficient arguments. Usage:\ncmpfile <filename> <start address hex>\n");
             } else {
                 // load file from sd card
-                char filepath[64] = "SD:";
+                char filepath[256] = "SD:";
                 strcat(filepath, arg0);
                 uint32_t sdrambeginaddr = (uint32_t)hexstr2uint64(arg1, 8);
                 FIL fp;
@@ -852,20 +918,69 @@ int main(void)
         else if (!strcmp(command, "usbhost")) {
             usb_host_console();
         }
+        else if (!strcmp(command, "tasks")) {
+            rtos_print_tasks();
+        }
+        else if (!strcmp(command, "osd")) {
+            osd_console(arg0, line);
+        }
         else if (!strcmp(command, "mcload") || !strcmp(command, "mcsave")) {
             if ((arg0 == NULL) || (arg1 == NULL) || (strcmp(arg0, "1") && strcmp(arg0, "2"))) {
                 printf("Usage: %s <1|2> <filename>\n", command);
             } else if (!strcmp(command, "mcload")) {
-                memcard_load((unsigned)(arg0[0] - '0'), arg1);
+                memcard_load((unsigned)(arg0[0] - '0'), line_arg(line, 2));
             } else {
-                memcard_save((unsigned)(arg0[0] - '0'), arg1);
+                memcard_save((unsigned)(arg0[0] - '0'), line_arg(line, 2));
             }
+        }
+        else if (!strcmp(command, "cdload")) {
+            if (arg0 == NULL) {
+                printf("Usage: cdload <file.cue>\n");
+            } else if (cd_image_load(line_arg(line, 1), true)) {
+                printf("CD inserted.\n");
+            }
+        }
+        else if (!strcmp(command, "cdswap")) {
+            if (arg0 == NULL) {
+                printf("Usage: cdswap <file.cue>\n");
+            } else if (cd_image_load(line_arg(line, 1), false)) {
+                printf("CD swapped.\n");
+            }
+        }
+        else if (!strcmp(command, "cdeject")) {
+            cd_image_eject();
+            printf("CD ejected.\n");
+        }
+        else if (!strcmp(command, "cdlid")) {
+            if ((arg0 == NULL) || (strcmp(arg0, "open") && strcmp(arg0, "close"))) {
+                printf("Usage: cdlid <open|close>\n");
+            } else {
+                cd_image_set_lid(!strcmp(arg0, "open"));
+            }
+        }
+        else if (!strcmp(command, "cdstat")) {
+            cd_image_print_status();
+        }
+        else if (!strcmp(command, "ddrdbg")) {
+            ddr_debug_print();
+        }
+        else if (!strcmp(command, "fbdbg")) {
+            fb_debug_print(arg0 && !strcmp(arg0, "clear"));
+        }
+        else if (!strcmp(command, "ddrtest")) {
+            ddr_test(arg0 ? (unsigned)strtol(arg0, NULL, 10) : 10u);
+        }
+        else if (!strcmp(command, "psxlog")) {
+            psx_cdtest_log();
+        }
+        else if (!strcmp(command, "cdcheck")) {
+            cd_check_ram(arg0 ? (int)strtol(arg0, NULL, 10) : 154);
         }
         else if (!strcmp(command, "loadexe")) {
             if (arg0 == NULL) {
                 printf("Insufficient arguments. Usage:\nloadexe <filename>\n");
             } else {
-                load_exe(arg0);
+                load_exe(line_arg(line, 1));
             }
         }
     	else {
@@ -873,7 +988,56 @@ int main(void)
     	}
 
 	}
+}
 
+int main(void)
+{
+	access_size = ASZ_Word;
+
+	// A CPU-only reset (UART loader) restarts this program in place in DDR3. c_startup restores
+	// the initialized data (DATA_RESTORE_ADDR); dropping the SD driver state here as well makes
+	// sure the first mount initializes the card and controller again.
+	for (BYTE d = 0; d < 4; d++)
+		disk_forget(d, 0);
+
+	uart_init(38400);
+	printf("PSXTANG console program (FreeRTOS %s)\n", tskKERNEL_VERSION_NUMBER);
+	printf("Compiled %s %s\n", __DATE__,__TIME__);
+	printf("Oscillator frequency: %d MHz\n", OSCFREQ/1000000);
+	printf("CPU frequency: %d MHz\n", CPUFREQ/1000000);
+
+	// the tick comes from the machine timer, whose clock (50 MHz bus clock) is not the CPU clock
+	uint32_t timer_hz = rtos_measure_timer_hz();
+	printf("Machine timer: %u Hz\n", (unsigned)timer_hz);
+	if (timer_hz < configTICK_RATE_HZ * 10u) {
+		printf("Machine timer too slow for a %u Hz tick, using the %u Hz guess\n",
+		       (unsigned)configTICK_RATE_HZ, (unsigned)configCPU_CLOCK_HZ);
+		timer_hz = configCPU_CLOCK_HZ;
+	}
+	vPortSetTimerHz(timer_hz);
+
+	cd_image_os_init();
+	if (osd_init())
+		printf("OSD ready (osd on / osd demo)\n");
+	else
+		printf("No OSD in this bitstream\n");
+	if (xTaskCreate(cd_task, "cd", CD_TASK_STACK, NULL, CD_TASK_PRIO, NULL) != pdPASS ||
+	    xTaskCreate(usb_task, "usb", USB_TASK_STACK, NULL, USB_TASK_PRIO, NULL) != pdPASS ||
+	    xTaskCreate(console_task, "console", CONSOLE_TASK_STACK, NULL, CONSOLE_TASK_PRIO, NULL) != pdPASS) {
+		printf("Could not create the tasks\n");
+		for (;;) { }
+	}
+	// FreeRTOS traps (its task switches are ecalls, the tick is the machine timer interrupt) go to
+	// its own handler from here on. The port sets mtvec only for SiFive CLINT parts, and it can not
+	// be set earlier: until the first task runs, that handler would save a context through a null
+	// task pointer. Interrupts are still off here; before this, the BSP's trap_entry reports traps.
+	{
+		extern void freertos_risc_v_trap_handler(void);
+		write_csr(NDS_MTVEC, (unsigned long)&freertos_risc_v_trap_handler);
+	}
+	vTaskStartScheduler();
+	printf("Scheduler did not start\n");
+	for (;;) { }
 	return 0;
 }
 /*
@@ -1696,27 +1860,366 @@ int mkdir_p_sdramdumps() {
 }
 
 
-void usb_host_console(void) {
-    if (!usb_app_init()) {
-        printf("USB host stack failed to start.\n");
+#ifndef SERIAL_LSR_RDR
+#define SERIAL_LSR_RDR 0x01
+#endif
+
+// Everything from word n (0 = the command) to the end of the line, so a file name may contain
+// spaces. Surrounding double quotes are removed. NULL if there are fewer words.
+const char* line_arg(const char* line, int n) {
+    static char arg[256];
+    const char* p = line;
+    for (int i = 0; ; i++) {
+        while (*p == ' ') p++;
+        if (*p == '\0') return NULL;
+        if (i == n) break;
+        while (*p && *p != ' ') p++;
+    }
+    strncpy(arg, p, sizeof(arg) - 1);
+    arg[sizeof(arg) - 1] = '\0';
+    size_t len = strlen(arg);
+    while (len && arg[len - 1] == ' ') arg[--len] = '\0';
+    if (len >= 2 && arg[0] == '"' && arg[len - 1] == '"') {
+        arg[len - 1] = '\0';
+        return arg + 1;
+    }
+    return arg;
+}
+
+// Diagnostics: did a disc sector reach PSX main RAM? Searches the 2 MB for the sector's 2048 user
+// bytes (Mode 2 Form 1, at byte 24) and also for the whole sector after the sync (byte 12), both
+// as stored and with the bytes swapped in 16 or 32 bit units, and reports what matched.
+void cd_check_ram(int lba) {
+    static uint8_t sec[2352] __attribute__((aligned(4)));
+    static uint8_t ram[2u * 1024u * 1024u] __attribute__((aligned(4)));
+    static uint8_t key[64];
+    if (!cd_image_read_sector(lba, sec)) {
+        printf("No disc loaded (or read error).\n");
         return;
     }
-    printf("USB host running. Press any key to stop.\n");
-
-    #ifndef SERIAL_LSR_RDR
-    #define SERIAL_LSR_RDR 0x01
-    #endif
-
-    // the stack stays initialized; running this again picks up where it left off
-    while ((DEV_UART2->LSR & SERIAL_LSR_RDR) == 0) {
-        usb_app_task();
+    printf("LBA %d: header %02X %02X %02X mode %02X, subheader %02X %02X %02X %02X\n", lba,
+           sec[12], sec[13], sec[14], sec[15], sec[16], sec[17], sec[18], sec[19]);
+    printf("User data starts: \"");
+    for (int i = 24; i < 24 + 48; i++) printf("%c", (sec[i] >= ' ' && sec[i] <= '~') ? sec[i] : '.');  // no putchar in this libc
+    printf("\"\nReading PSX RAM...\n");
+    apb2sdram_status_t res = apb2sdram_read_bytes(0, ram, sizeof(ram));
+    if (res != APB2SDRAM_OK) {
+        printf("SDRAM read failed (%d)\n", (int)res);
+        return;
     }
-    (void)uart_getc();
-    printf("USB host stopped.\n");
+    static const char* swaps[] = { "as stored", "16-bit swapped", "32-bit swapped" };
+    static const int starts[] = { 24, 12 };
+    int found = 0;
+    for (int st = 0; st < 2; st++) {
+        for (int sw = 0; sw < 3; sw++) {
+            for (int i = 0; i < 64; i++) {
+                int j = i;
+                if (sw == 1) j = i ^ 1;
+                if (sw == 2) j = i ^ 3;
+                key[i] = sec[starts[st] + j];
+            }
+            for (uint32_t a = 0; a + 2048 <= sizeof(ram); a += 4) {
+                if (memcmp(ram + a, key, 64)) continue;
+                int len = (st == 0) ? 2048 : 2340;
+                if (a + len > sizeof(ram)) len = (int)(sizeof(ram) - a);
+                int diff = 0, first = -1;
+                for (int i = 0; i < len; i++) {
+                    int j = i;
+                    if (sw == 1) j = i ^ 1;
+                    if (sw == 2) j = i ^ 3;
+                    if (ram[a + i] != sec[starts[st] + j]) { diff++; if (first < 0) first = i; }
+                }
+                printf("Found at PSX RAM %06X: sector from byte %d, %s, %d of %d bytes differ", (unsigned)a,
+                       starts[st], swaps[sw], diff, len);
+                if (first >= 0) printf(" (first at +%d: ram %02X disc %02X)", first, ram[a + first], sec[starts[st] + first]);
+                printf("\n");
+                if (++found >= 8) return;
+            }
+        }
+    }
+    if (!found) {
+        // partial evidence: the license text alone
+        // partial evidence: the license text alone, then line it up with the sector and compare
+        const char* lic = "Licensed  by";
+        int p = -1;
+        for (int i = 12; i + 12 <= 2352; i++)
+            if (!memcmp(sec + i, lic, 12)) { p = i; break; }
+        for (uint32_t a = 0; a + 12 <= sizeof(ram); a++) {
+            if (memcmp(ram + a, lic, 12)) continue;
+            found++;
+            printf("\"%s\" at PSX RAM %06X", lic, (unsigned)a);
+            if (p < 0 || a < (uint32_t)(p - 12)) { printf("\n"); continue; }
+            // RAM address of sector byte i is base + i
+            int32_t base = (int32_t)a - p;
+            int lo = 12, hi = 2352, diff = 0, shown = 0;
+            while (base + lo < 0) lo++;
+            while (base + hi > (int32_t)sizeof(ram)) hi--;
+            for (int i = lo; i < hi; i++) if (ram[base + i] != sec[i]) diff++;
+            printf(": lined up with sector byte %d, sector byte 24 (user data) at %06X; bytes %d..%d: %d differ\n",
+                   p, (unsigned)(base + 24), lo, hi - 1, diff);
+            for (int i = lo; i < hi && shown < 24; i++) {
+                if (ram[base + i] == sec[i]) continue;
+                printf("  sector byte %4d (RAM %06X): ram %02X disc %02X\n", i, (unsigned)(base + i), ram[base + i], sec[i]);
+                shown++;
+            }
+            // side by side: 64 bytes from the user data start
+            for (int row = 0; row < 4; row++) {
+                int s = 24 + row * 16;
+                printf("  +%03d ram :", s - 24);
+                for (int k = 0; k < 16; k++) printf(" %02X", ram[base + s + k]);
+                printf("\n  +%03d disc:", s - 24);
+                for (int k = 0; k < 16; k++) printf(" %02X", sec[s + k]);
+                printf("\n");
+            }
+            if (found >= 4) break;
+        }
+        if (!found) printf("The sector is not in PSX RAM.\n");
+    }
+}
+
+// The PSX -> DDR3 path (psx_ddr_adapter_cdc, ddr_arbiter), bit layout in top.sv. The values are read
+// across clock domains without synchronization, so they only mean something while it is stuck.
+void ddr_debug_print(void) {
+    static const char* pstate[4] = { "IDLE", "READ_DRAIN", "READ", "READ_FLUSH" };
+    uint32_t d0 = PSX_CONTROL->DDRDBG[0], d1 = PSX_CONTROL->DDRDBG[1];
+    uint32_t d2 = PSX_CONTROL->DDRDBG[2], d3 = PSX_CONTROL->DDRDBG[3];
+    printf("raw %08X %08X %08X %08X\n", (unsigned)d0, (unsigned)d1, (unsigned)d2, (unsigned)d3);
+    printf("adapter: psx %s, ddr %s, read_wait %u, reads_in left %u, cmds_out left %u, drain_wait %u\n",
+           pstate[d0 & 3], (d0 & 4) ? "READ" : "IDLE", (unsigned)((d0 >> 3) & 1),
+           (unsigned)((d0 >> 16) & 0xFF), (unsigned)(d0 >> 24), (unsigned)((d0 >> 14) & 3));
+    printf("  rfifo empty %u, room for reads %u | wfifo empty %u full %u | hold %u skid %u rd_latched %u\n",
+           (unsigned)((d0 >> 4) & 1), (unsigned)((d0 >> 5) & 1), (unsigned)((d0 >> 6) & 1), (unsigned)((d0 >> 13) & 1),
+           (unsigned)((d0 >> 7) & 1), (unsigned)((d0 >> 8) & 1), (unsigned)((d0 >> 9) & 1));
+    printf("  to arbiter: wr_en %u rd_en %u busy %u\n",
+           (unsigned)((d0 >> 10) & 1), (unsigned)((d0 >> 11) & 1), (unsigned)((d0 >> 12) & 1));
+    printf("  read commands issued %u, read words received %u (16 bit counters)\n",
+           (unsigned)(d1 & 0xFFFF), (unsigned)(d1 >> 16));
+    printf("PSX side: RD %u WE %u BUSY %u DOUT_READY %u, burstcnt %u, addr %06X\n",
+           (unsigned)(d2 >> 31), (unsigned)((d2 >> 30) & 1), (unsigned)((d2 >> 29) & 1), (unsigned)((d2 >> 28) & 1),
+           (unsigned)((d2 >> 20) & 0xFF), (unsigned)((d2 & 0xFFFFF) << 3));
+    printf("arbiter: selected port %X, reads in flight %u, port fifo empty %u, held at read limit %u; "
+           "mem_busy %u cmd_ready %u data_ready %u\n",
+           (unsigned)(d3 & 0xF), (unsigned)((d3 >> 4) & 0x7F), (unsigned)((d3 >> 11) & 1), (unsigned)((d3 >> 12) & 1),
+           (unsigned)((d3 >> 23) & 1), (unsigned)((d3 >> 22) & 1), (unsigned)((d3 >> 21) & 1));
+    printf("  requests rd/wr: fb %u/%u  ae350 %u/%u  psx %u/%u  loader %u/%u\n",
+           (unsigned)((d3 >> 31) & 1), (unsigned)((d3 >> 30) & 1), (unsigned)((d3 >> 29) & 1), (unsigned)((d3 >> 28) & 1),
+           (unsigned)((d3 >> 27) & 1), (unsigned)((d3 >> 26) & 1), (unsigned)((d3 >> 25) & 1), (unsigned)((d3 >> 24) & 1));
+}
+
+// Frame buffer (HDMI output) debug, apb_psx_control REG_FBDBG: page 0 the read path, page 1 the write
+// path. The counters live in the HDMI, PSX video and DDR3 clock domains and are read without
+// synchronization, so take two equal reads.
+static uint32_t fb_debug_read(uint32_t page) {
+    PSX_CONTROL->FBDBG = page;
+    uint32_t a = PSX_CONTROL->FBDBG, b = PSX_CONTROL->FBDBG;
+    for (int i = 0; i < 8 && a != b; i++) {
+        a = b;
+        b = PSX_CONTROL->FBDBG;
+    }
+    return a;
+}
+
+void fb_debug_print(bool clear) {
+    uint32_t rd = fb_debug_read(0), wr = fb_debug_read(1);
+    unsigned lat = rd & 0xFFFF, wait = (wr & 0xFF) * 8u;
+    // ddr_intf_clk is 87.5 MHz: 80/7 ns per cycle
+    printf("frame buffer read (DDR3 -> HDMI): %u output lines glitched (data late), longest read burst %u ns\n",
+           (unsigned)(rd >> 16), lat * 80u / 7u);
+    printf("  (a burst is 48 PSX pixels: the read-ahead covers about %u ns at 640 wide, %u ns at 320)\n",
+           // fb_top PREFETCH_BURSTS 6: 5 bursts of display time per read
+           5u * 48u * 1000u * 800u / 640u / 74u, 5u * 48u * 1000u * 800u / 320u / 74u);
+    printf("frame buffer write (PSX -> DDR3): %u words lost, input FIFO up to %u of 32 words, "
+           "longest write wait %u ns\n",
+           (unsigned)(wr >> 16), (unsigned)((wr >> 8) & 0xFF), wait * 80u / 7u);
+    printf("  (a write can wait about 2.5 bursts, %u ns at 640 wide, before words are lost)\n",
+           // 23 free words of 32 beside the burst being filled: 2.5 bursts of 48 pixels at 53.69 MHz / 4
+           5u * 48u * 4u * 1000u / 2u / 54u);
+    if (clear) {
+        PSX_CONTROL->FBDBG = 0x80000000u;
+        printf("cleared\n");
+    }
+}
+
+// DDR3 data check, meant to run while a game runs (DDR3 busy) and again with the PSX paused (pp).
+// Fills 1 MB at 0x0700_0000 (free: the frame buffer ends by 0x0600_0000, the PSX starts at
+// 0x0800_0000) with a pattern unique to each address and pass, then reads it back twice:
+// wrong in both reads = stored wrong (write or address error), wrong in one = a bad read.
+// Runs of consecutive bad 16-byte DDR3 words tell a single bad word (data bits) from whole bursts
+// or rows (a command went to the wrong address); a frame buffer burst is 9 words.
+#define DDRTEST_BASE  0x07000000ul
+#define DDRTEST_WORDS (0x100000u / 4u)
+#define DDRTEST_LINES (DDRTEST_WORDS / 4u) // 16-byte DDR3 words
+
+static inline uint32_t ddrtest_pattern(uint32_t i, uint32_t seed) {
+    uint32_t x = i * 0x9E3779B1u + seed * 0x85EBCA6Bu + 0x1234567u;
+    x ^= x >> 15; x *= 0x2C1B3C6Du; x ^= x >> 12; x *= 0x297A2D39u; x ^= x >> 15;
+    return x;
+}
+
+void ddr_test(unsigned passes) {
+    static uint8_t bad[DDRTEST_LINES]; // per 16-byte word: bit 0 first read wrong, bit 1 second
+    volatile uint32_t* p = (volatile uint32_t*)DDRTEST_BASE;
+    unsigned tot_both = 0, tot_first = 0, tot_second = 0, tot_white = 0, shown = 0;
+    unsigned runs1 = 0, runs2_8 = 0, runs9_16 = 0, runs_long = 0, max_run = 0;
+    // (this printf has no 'l' length modifier: print uint32_t as (unsigned) with %X)
+    printf("DDR3 test: 1 MB at %08X, %u passes (any key stops)\n", (unsigned)DDRTEST_BASE, passes);
+    for (unsigned pass = 0; pass < passes; pass++) {
+        uint32_t seed = pass + 1u;
+        for (uint32_t i = 0; i < DDRTEST_WORDS; i++) {
+            p[i] = ddrtest_pattern(i, seed);
+            if ((i & 0x3FFF) == 0) background_tasks();
+        }
+        ae350_dcache_writeback_range(DDRTEST_BASE, DDRTEST_WORDS * 4u);
+        memset(bad, 0, sizeof(bad));
+        for (unsigned rd = 0; rd < 2; rd++) {
+            ae350_dcache_invalidate_range(DDRTEST_BASE, DDRTEST_WORDS * 4u);
+            for (uint32_t l = 0; l < DDRTEST_LINES; l++) {
+                // one 16-byte DDR3 word: its four 32-bit words, lowest address first
+                uint32_t want[4], got[4];
+                bool wrong = false;
+                for (unsigned k = 0; k < 4; k++) {
+                    want[k] = ddrtest_pattern(l * 4u + k, seed);
+                    got[k] = p[l * 4u + k];
+                    if (got[k] != want[k]) {
+                        wrong = true;
+                        if (got[k] == 0xFFFFFFFFu) tot_white++;
+                    }
+                }
+                if (wrong) {
+                    bad[l] |= (uint8_t)(1u << rd);
+                    if (shown < 12) {
+                        shown++;
+                        printf("  pass %u read %u at %08X: want %08X %08X %08X %08X\n", pass, rd + 1,
+                               (unsigned)(DDRTEST_BASE + l * 16u), (unsigned)want[0], (unsigned)want[1],
+                               (unsigned)want[2], (unsigned)want[3]);
+                        printf("                             got %08X %08X %08X %08X\n",
+                               (unsigned)got[0], (unsigned)got[1], (unsigned)got[2], (unsigned)got[3]);
+                    }
+                }
+                if ((l & 0xFFF) == 0) background_tasks();
+            }
+        }
+        unsigned both = 0, first = 0, second = 0, run = 0;
+        for (uint32_t l = 0; l <= DDRTEST_LINES; l++) {
+            uint8_t b = (l < DDRTEST_LINES) ? bad[l] : 0;
+            if (b == 3) both++; else if (b == 1) first++; else if (b == 2) second++;
+            if (b) { run++; continue; }
+            if (run) {
+                if (run == 1) runs1++; else if (run <= 8) runs2_8++; else if (run <= 16) runs9_16++; else runs_long++;
+                if (run > max_run) max_run = run;
+                run = 0;
+            }
+        }
+        tot_both += both; tot_first += first; tot_second += second;
+        printf("pass %u: bad 16-byte words: %u in both reads, %u first read only, %u second read only\n",
+               pass, both, first, second);
+        if (console_rx_ready()) { (void)uart_getc(); break; }
+    }
+    printf("total: %u stored wrong, %u bad reads (%u+%u); %u 32-bit words read as FFFFFFFF\n",
+           tot_both, tot_first + tot_second, tot_first, tot_second, tot_white);
+    printf("runs of bad 16-byte words: %u single, %u of 2-8, %u of 9-16, %u longer; longest %u\n",
+           runs1, runs2_8, runs9_16, runs_long, max_run);
+}
+
+// Log written by software/psx_cdtest/cdtest.exe at PSX RAM 0x120000 (format in cdtest.s).
+void psx_cdtest_log(void) {
+    static uint32_t log[256];
+    static const char* cmds[32] = { 0, "Getstat", "Setloc", 0, 0, 0, "ReadN", 0, 0, "Pause", "Init", 0, 0, 0, "Setmode", 0,
+                                    0, "GetlocP", 0, "GetTN", "GetTD" };
+    if (apb2sdram_read_words(0x120000, log, 256) != APB2SDRAM_OK) {
+        printf("SDRAM read failed\n");
+        return;
+    }
+    if (log[0] != 0x5EA70000) {
+        printf("No cdtest log (first word %08X).\n", (unsigned)log[0]);
+        return;
+    }
+    for (int i = 1; i < 256 && log[i]; i++) {
+        uint32_t w = log[i], v = w & 0xFFFFFF;
+        switch (w >> 24) {
+        case 0x01: printf("cmd %02X %s\n", (unsigned)(v & 0xFF), (v < 32 && cmds[v]) ? cmds[v] : ""); break;
+        case 0x02: printf("  INT%u (after %u polls)\n", (unsigned)(v & 0xFF), (unsigned)((v >> 8) << 12)); break;
+        case 0x03: printf("    response %02X\n", (unsigned)(v & 0xFF)); break;
+        case 0x04: printf("  status register %02X\n", (unsigned)(v & 0xFF)); break;
+        case 0xEE: printf("  TIMEOUT waiting for %s\n", v == 1 ? "an interrupt" : v == 2 ? "the data FIFO" : "DMA"); break;
+        case 0xB0: printf("data register: %u bytes read (sector 154 -> RAM 100000)\n", (unsigned)v); break;
+        case 0xD0:
+            printf("DMA done (sector 155 -> RAM 110000): CHCR %08X MADR %08X\n", (unsigned)log[i + 1], (unsigned)log[i + 2]);
+            i += 2;
+            break;
+        default:
+            if (w == 0xC0DEC0DE) printf("done\n");
+            else printf("?? %08X\n", (unsigned)w);
+        }
+    }
+}
+
+bool console_rx_ready(void) {
+    return (DEV_UART2->LSR & SERIAL_LSR_RDR) != 0;
+}
+
+// Long console loops call this. Under FreeRTOS the CD and USB tasks preempt the console on their
+// own, so there is nothing to do; kept as the place for work that must run between loop steps.
+void background_tasks(void) {
+}
+
+// OSD test command: osd on | off | clear | demo | status | print <row> <text>
+void osd_console(const char* arg, const char* line) {
+    if (!osd_present()) {
+        printf("No OSD in this bitstream (APB 0xF8000060 ID %04X)\n", (unsigned)(OSD_REGS->CTRL >> 16));
+        return;
+    }
+    if (!arg || !strcmp(arg, "status")) {
+        printf("OSD %s; CTRL %08X\n", osd_shown() ? "shown" : "hidden", (unsigned)OSD_REGS->CTRL);
+    } else if (!strcmp(arg, "on")) {
+        osd_show(true);
+    } else if (!strcmp(arg, "off")) {
+        osd_show(false);
+    } else if (!strcmp(arg, "clear")) {
+        osd_clear();
+        osd_update();
+    } else if (!strcmp(arg, "print")) {
+        const char* row = line_arg(line, 2);
+        const char* text = line_arg(line, 3);
+        if (!row || !text) {
+            printf("osd print <row 0-%d> <text>\n", OSD_ROWS - 1);
+            return;
+        }
+        int r = (int)strtol(row, NULL, 10);
+        osd_clear_row(r);
+        osd_print(r, 0, text);
+        osd_update();
+    } else if (!strcmp(arg, "demo")) {
+        osd_clear();
+        osd_print(0, 0, "         PSXTANG  MENU");
+        osd_invert_row(0, true);
+        osd_print(2, 2, "Load CD image");
+        osd_print(3, 2, "Swap disc");
+        osd_print(4, 2, "Memory cards");
+        osd_print(5, 2, "BIOS");
+        osd_print(6, 2, "Settings");
+        osd_print(7, 2, "Reset PSX");
+        osd_print(3, 0, "\x10");                   // MiSTer font: arrow
+        osd_invert_row(3, true);
+        osd_print(9, 0, " 0123456789 ABCDEFGHIJKLMNOPQRS");
+        osd_print(10, 0, " abcdefghijklmnopqrstuvwxyz !?.");
+        osd_printf(12, 0, " FreeRTOS heap %u bytes free", (unsigned)xPortGetFreeHeapSize());
+        osd_print(15, 0, " up/down: move  X: select  O: back");
+        osd_show(true);
+    } else {
+        printf("osd on | off | clear | demo | status | print <row> <text>\n");
+    }
+}
+
+// The USB host stack runs in its own task from power-up; this only reports on it.
+void usb_host_console(void) {
+    printf("USB host runs in the background (usb task); HID gamepads drive the PSX pads.\n");
+    printf("USB transactions restarted after a dropped start: port 1 %u, port 2 %u (since power-up)\n",
+           (unsigned)hcd_psxtang_lost_starts(0), (unsigned)hcd_psxtang_lost_starts(1));
 }
 
 void load_exe(const char* filename) {
-    char filepath[64] = "SD:";
+    char filepath[256] = "SD:";
     strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
 
     FIL fp;
@@ -1775,7 +2278,7 @@ void load_exe(const char* filename) {
 
 // Memory card images live in DDR3, where the PSX reads and writes them directly (see psx_intf.h).
 void memcard_load(unsigned card, const char* filename) {
-    char filepath[64] = "SD:";
+    char filepath[256] = "SD:";
     strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
     uint32_t base = (card == 1) ? PSX_MEMCARD1_DDR_ADDR : PSX_MEMCARD2_DDR_ADDR;
 
@@ -1813,7 +2316,7 @@ void memcard_load(unsigned card, const char* filename) {
 }
 
 void memcard_save(unsigned card, const char* filename) {
-    char filepath[64] = "SD:";
+    char filepath[256] = "SD:";
     strncat(filepath, filename, sizeof(filepath) - strlen(filepath) - 1);
     uint32_t base = (card == 1) ? PSX_MEMCARD1_DDR_ADDR : PSX_MEMCARD2_DDR_ADDR;
 

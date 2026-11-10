@@ -113,7 +113,7 @@
 */
 
 
-#define FF_USE_LFN		1
+#define FF_USE_LFN		2	/* psxtang: on the stack (2), the static buffer (1) is not thread safe */
 #define FF_MAX_LFN		255
 /* The FF_USE_LFN switches the support for LFN (long file name).
 /
@@ -292,8 +292,8 @@
 /      lock control is independent of re-entrancy. */
 
 
-#define FF_FS_REENTRANT	0
-#define FF_FS_TIMEOUT	1000
+#define FF_FS_REENTRANT	1	/* psxtang: FreeRTOS tasks share the SD card (ffsystem.c OS_TYPE 3) */
+#define FF_FS_TIMEOUT	10000	/* ticks (ms): a big f_write can hold the volume for a while */
 /* The option FF_FS_REENTRANT switches the re-entrancy (thread safe) of the FatFs
 /  module itself. Note that regardless of this option, file access to different
 /  volume is always re-entrant and volume control functions, f_mount(), f_mkfs()

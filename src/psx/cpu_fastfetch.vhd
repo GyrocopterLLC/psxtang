@@ -6,6 +6,13 @@
 -- and the 20 bit tag compare sat after the branch compare in the same clk1x cycle.
 -- The memory segment of the fetch address (cached KUSEG/KSEG0, uncached KSEG1, or neither) is
 -- decoded for both candidates in the same way.
+-- The branch target itself has candidates too: for JR / JALR it is value1, which the forwarding
+-- mux picks from five registers (decodeValue1, resultData, lateReadData, writebackData,
+-- writeDoneData); for J / JAL and the conditional branches it is computed from registers. Each
+-- candidate has its own copy of the tag RAM and its own hit / tag / segment results, and the
+-- forwarding select (registered inputs only) picks among them. So neither the 32 bit forwarding
+-- mux nor the tag RAM read is on the path into the fetch / memory request logic any more. When a
+-- branch is taken, PCbranch is exactly the selected candidate, so the results are identical.
 library IEEE;
 use IEEE.std_logic_1164.all;
 use IEEE.numeric_std.all;
@@ -198,6 +205,22 @@ architecture arch of cpu is
    signal tag_q_b                      : std_logic_vector(23 downto 0);
    signal tag_q_seq                    : std_logic_vector(23 downto 0);  -- tags at FetchAddrSeq
    signal tag_q_br                     : std_logic_vector(23 downto 0);  -- tags at PCbranch
+
+   -- branch target candidates (see the file header): 0 = decodeValue1 for JR / JALR, else the
+   -- J / JAL or branch target; 1..4 = the forwarding sources of value1
+   constant NBRCAND                    : integer := 5;
+   type tBrCandAddr is array(0 to NBRCAND-1) of unsigned(31 downto 0);
+   type tBrCandTag  is array(0 to NBRCAND-1) of std_logic_vector(23 downto 0);
+   signal brCandAddr                   : tBrCandAddr;
+   signal brCandTag                    : tBrCandTag;
+   signal brCandMatch                  : std_logic_vector(NBRCAND-1 downto 0);
+   signal brCandHit                    : std_logic_vector(NBRCAND-1 downto 0);
+   signal brCandCached                 : std_logic_vector(NBRCAND-1 downto 0);
+   signal brCandUncached               : std_logic_vector(NBRCAND-1 downto 0);
+   signal brSel                        : integer range 0 to NBRCAND-1;
+   signal value1Sel                    : integer range 0 to 4;   -- value1 source: numbered as above
+   signal execIsJumpReg                : std_logic;              -- JR / JALR in execute
+   signal execJumpTarget               : unsigned(31 downto 0);  -- J / JAL / branch target
    signal tagMatch                     : std_logic;
    signal tagMatchSeq                  : std_logic;
    signal tagMatchBr                   : std_logic;
@@ -630,22 +653,46 @@ begin
       q          => tag_q_seq
    );
 
-   -- copy of itagram, written identically, read at the branch target
-   itagram_br : entity mem.RamMLAB
-   generic map
-   (
-      width      => 24,
-      widthad    => 8
-   )
-   port map
-   (
-      inclock    => clk1x,
-      wren       => tag_wren_a,
-      data       => tag_data_a,
-      wraddress  => tag_address_a,
-      rdaddress  => std_logic_vector(PCbranch(11 downto 4)),
-      q          => tag_q_br
-   );
+   -- branch target candidates, all from registers (same expressions as PCbranch in stage 3)
+   execIsJumpReg  <= '1' when (decodeOP = 0 and (decodeFunct = 16#08# or decodeFunct = 16#09#)) else '0';
+   execJumpTarget <= pcOld0(31 downto 28) & decodeJumpTarget & "00" when (decodeOP = 2 or decodeOP = 3) else
+                     pcOld0 + unsigned((resize(signed(decodeImmData), 30) & "00"));
+
+   brCandAddr(0) <= decodeValue1 when (execIsJumpReg = '1') else execJumpTarget;
+   brCandAddr(1) <= resultData;
+   brCandAddr(2) <= lateReadData;
+   brCandAddr(3) <= writebackData;
+   brCandAddr(4) <= writeDoneData;
+
+   -- the candidate PCbranch is when a branch is taken
+   brSel <= value1Sel when (execIsJumpReg = '1') else 0;
+
+   -- copies of itagram, written identically, each read at one branch target candidate
+   gBrCand: for i in 0 to NBRCAND-1 generate
+   begin
+      itagram_br : entity mem.RamMLAB
+      generic map
+      (
+         width      => 24,
+         widthad    => 8
+      )
+      port map
+      (
+         inclock    => clk1x,
+         wren       => tag_wren_a,
+         data       => tag_data_a,
+         wraddress  => tag_address_a,
+         rdaddress  => std_logic_vector(brCandAddr(i)(11 downto 4)),
+         q          => brCandTag(i)
+      );
+
+      brCandMatch(i)    <= '1' when (unsigned(brCandTag(i)(19 downto 0)) = brCandAddr(i)(31 downto 12)) else '0';
+      brCandHit(i)      <= '1' when (brCandMatch(i) = '1' and brCandTag(i)(20 + to_integer(brCandAddr(i)(3 downto 2))) = '1') else '0';
+      brCandCached(i)   <= '1' when (to_integer(brCandAddr(i)(31 downto 29)) = 0 or to_integer(brCandAddr(i)(31 downto 29)) = 4) else '0';
+      brCandUncached(i) <= '1' when (to_integer(brCandAddr(i)(31 downto 29)) = 5) else '0';
+   end generate;
+
+   tag_q_br <= brCandTag(brSel);
 
    tag_address_a <= std_logic_vector(writebackInvalidateCacheLine) when (writebackInvalidateCacheEna = '1') else std_logic_vector(FetchLastAddr(11 downto 4));
 
@@ -684,15 +731,15 @@ begin
 
    -- tag compare for both candidates, then pick with the (late) branch decision
    tagMatchSeq     <= '1' when (unsigned(tag_q_seq(19 downto 0)) = FetchAddrSeq(31 downto 12)) else '0';
-   tagMatchBr      <= '1' when (unsigned(tag_q_br(19 downto 0)) = PCbranch(31 downto 12)) else '0';
+   tagMatchBr      <= brCandMatch(brSel);
    cacheHitSeq     <= '1' when (tagMatchSeq = '1' and tag_q_seq(20 + to_integer(unsigned(FetchAddrSeq(3 downto 2)))) = '1') else '0';
-   cacheHitBr      <= '1' when (tagMatchBr = '1' and tag_q_br(20 + to_integer(unsigned(PCbranch(3 downto 2)))) = '1') else '0';
+   cacheHitBr      <= brCandHit(brSel);
 
    -- memory segment of both candidates
    fetchCachedSeq   <= '1' when (to_integer(FetchAddrSeq(31 downto 29)) = 0 or to_integer(FetchAddrSeq(31 downto 29)) = 4) else '0';
-   fetchCachedBr    <= '1' when (to_integer(PCbranch(31 downto 29)) = 0 or to_integer(PCbranch(31 downto 29)) = 4) else '0';
+   fetchCachedBr    <= brCandCached(brSel);
    fetchUncachedSeq <= '1' when (to_integer(FetchAddrSeq(31 downto 29)) = 5) else '0';
-   fetchUncachedBr  <= '1' when (to_integer(PCbranch(31 downto 29)) = 5) else '0';
+   fetchUncachedBr  <= brCandUncached(brSel);
 
    fetchCached     <= fetchCachedBr   when fetchTakeBranch = '1' else fetchCachedSeq;
    fetchUncached   <= fetchUncachedBr when fetchTakeBranch = '1' else fetchUncachedSeq;
@@ -1129,16 +1176,24 @@ begin
 --############################### stage 3
 --##############################################################
 
+   value1Sel <= 1 when (decodeSource1 > 0 and resultTarget    = decodeSource1 and resultWriteEnable    = '1' and execute_lastreadCOP = '0') else
+                2 when (decodeSource1 = lateReadTarget and lateReadBypass = '1' and blockLoadforward = '0' )                                else
+                3 when (decodeSource1 > 0 and writebackTarget = decodeSource1 and writebackWriteEnable = '1' and blockLoadforward = '0')    else
+                4 when (decodeSource1 > 0 and writeDoneTarget = decodeSource1 and writeDoneWriteEnable = '1')                               else
+                0;
+
    process (decodeValue1, decodeValue2, decodeSource1, decodeSource2, resultTarget, writebackTarget, writeDoneTarget, resultWriteEnable, writebackWriteEnable, writeDoneWriteEnable,
-            resultData, writebackData, writeDoneData, blockLoadforward, execute_lastreadCOP, lateReadBypass, lateReadTarget, lateReadData)
+            resultData, writebackData, writeDoneData, blockLoadforward, execute_lastreadCOP, lateReadBypass, lateReadTarget, lateReadData, value1Sel)
    begin
 
-      value1 <= decodeValue1;
-      if    (decodeSource1 > 0 and resultTarget    = decodeSource1 and resultWriteEnable    = '1' and execute_lastreadCOP = '0') then value1 <= resultData;
-      elsif (decodeSource1 = lateReadTarget and lateReadBypass = '1' and blockLoadforward = '0' )                                then value1 <= lateReadData;
-      elsif (decodeSource1 > 0 and writebackTarget = decodeSource1 and writebackWriteEnable = '1' and blockLoadforward = '0')    then value1 <= writebackData;
-      elsif (decodeSource1 > 0 and writeDoneTarget = decodeSource1 and writeDoneWriteEnable = '1')                               then value1 <= writeDoneData;
-      end if;
+      -- value1Sel (above) holds the forwarding priority, shared with the branch target tag lookup
+      case (value1Sel) is
+         when 1      => value1 <= resultData;
+         when 2      => value1 <= lateReadData;
+         when 3      => value1 <= writebackData;
+         when 4      => value1 <= writeDoneData;
+         when others => value1 <= decodeValue1;
+      end case;
 
       value2 <= decodeValue2;
       if    (decodeSource2 > 0 and resultTarget    = decodeSource2 and resultWriteEnable    = '1' and execute_lastreadCOP = '0') then value2 <= resultData;

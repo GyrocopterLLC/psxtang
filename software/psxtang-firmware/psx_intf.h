@@ -41,6 +41,9 @@ typedef struct _PSX_CONTROL_RegDef {
     volatile unsigned int PAD2_STATE;
     volatile unsigned int PAD2_ANALOG;
     volatile unsigned int MEMCARD;      // memory card inserted / written flags
+    volatile unsigned int DDRDBG[4];    // DDR3 path debug (ro, see top.sv), meaningful while stuck
+    volatile unsigned int FBDBG;        // frame buffer: [31:16] glitched HDMI lines, [15:0] max DDR3 read
+                                        // latency (ddr_intf_clk cycles); write clears both
 } PSX_CONTROL_RegDef;
 
 #define PSX_CONTROL     ((PSX_CONTROL_RegDef *) PSX_CONTROL_BASE)
@@ -50,6 +53,19 @@ typedef struct _PSX_CONTROL_RegDef {
 #define PSX_CONTROL_CTRL_LOADEXE        (0x00000004UL)
 #define PSX_CONTROL_CTRL_FASTBOOT       (0x00000008UL)
 #define PSX_CONTROL_CTRL_RAM8MB         (0x00000010UL)
+
+// On-screen display at offset 0x60 (src/osd/osd_apb.sv: MiSTer's osd.sv in front of HDMI)
+#define OSD_BASE                _IO_(APB_EXT_BASE + 0x60UL)
+typedef struct _OSD_RegDef {
+    volatile unsigned int CTRL;     // w: [0] select; r: [0] select, [1] shown, [31:16] OSD_ID
+    volatile unsigned int DATA;     // w: [15:0] one command / data word (see osd.c)
+} OSD_RegDef;
+
+#define OSD_REGS        ((OSD_RegDef *) OSD_BASE)
+
+#define OSD_CTRL_SELECT                 (0x00000001UL)
+#define OSD_CTRL_SHOWN                  (0x00000002UL)
+#define OSD_ID                          (0x05D1UL)
 
 // PADn_STATE [15:0]: buttons, 1 = pressed, in the order the pad sends them
 #define PSX_PAD_SELECT                  (0x00000001UL)
@@ -176,5 +192,34 @@ typedef struct _USB_RegDef {
 #define USB_FIFOCNT_RXCNT_POS           (16UL)
 #define USB_FIFOCNT_RXCNT_MASK          (0x0000007FUL)
 #define USB_FIFOCNT_RXCNT               (USB_FIFOCNT_RXCNT_MASK << USB_FIFOCNT_RXCNT_POS)
+
+// CD image bridge at offset 0x3000 (src/cd_bridge.vhd): the AE350 answers cd_top's sector requests,
+// as the HPS does on MiSTer. Request interrupt: PLIC source IRQ_CD_SOURCE (GP2), but the firmware polls.
+// 32 bit accesses only. BUFFER is write only.
+#define CDB_BASE                _IO_(AHB_EXT_BASE + 0x3000UL)
+typedef struct _CDB_RegDef {
+    volatile unsigned int BUFFER[768];  // 0x000 sector (588 words) or disc table (MiSTer disk_t)
+    volatile unsigned int CTRL;         // 0xC00
+    volatile unsigned int STATUS;       // 0xC04
+    volatile unsigned int REQ_LBA;      // 0xC08 LBA of the pending request (150 = MSF 00:02:00)
+    volatile unsigned int SECTOR;       // 0xC0C write: the buffer holds this LBA, send it
+    volatile unsigned int TOC;          // 0xC10 write: send BUFFER[0..n-1] as the disc table
+} CDB_RegDef;
+
+#define CDB             ((CDB_RegDef *) CDB_BASE)
+
+#define CDB_CTRL_HAS_CD                 (0x00000001UL)
+#define CDB_CTRL_LID_OPEN               (0x00000002UL)
+#define CDB_CTRL_FAST_CD                (0x00000004UL)
+#define CDB_CTRL_IRQ_EN                 (0x00000010UL)
+
+#define CDB_STATUS_REQ_PENDING          (0x00000001UL)  // request not answered yet
+#define CDB_STATUS_BUSY                 (0x00000002UL)  // SECTOR / TOC command running, new ones ignored
+#define CDB_STATUS_STALE                (0x00000004UL)  // last SECTOR did not match the request, not sent
+#define CDB_STATUS_REQ_LINE             (0x00000008UL)  // cd_hps_req now
+#define CDB_STATUS_SERVED(x)            (((x) >> 16) & 0xFFFFUL)
+
+#define CDB_SECTOR_BYTES                (2352UL)
+#define CDB_SECTOR_WORDS                (CDB_SECTOR_BYTES / 4UL)
 
 #endif

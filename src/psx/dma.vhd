@@ -129,7 +129,16 @@ architecture arch of dma is
    signal triggerDMA          : std_logic_vector(6 downto 0);
    signal triggerchannel      : integer range 0 to 6;
       
-   signal readStall           : std_logic;
+   -- WORKING: transfer the next word. gpu_dmaRequest comes from the GPU's VRAM->CPU FIFO in the
+   -- clk2x domain and may change half a clk1x period before the edge, so it is kept out of the
+   -- logic in front of the wide fanout: stepPre / stepGpu use clk1x state only, and the request
+   -- enters in the single gate that makes stepWork.
+   signal stepPre             : std_logic;   -- step without the GPU request
+   signal stepGpu             : std_logic;   -- step if the GPU requests (GPU read channel)
+   signal stepWork            : std_logic;
+   attribute syn_keep : integer;
+   attribute syn_keep of stepPre : signal is 1;
+   attribute syn_keep of stepGpu : signal is 1;
       
    signal wordAccu            : integer range 0 to 3 := 0;
    signal DMA_CD_read_accu    : std_logic_vector(23 downto 0);
@@ -223,7 +232,13 @@ begin
    
    DMA_SPU_readEna   <= '1' when (dmaState = WORKING and fifoOut_NearFull = '0' and activeChannel = 4 and toDevice = '0') else '0';
 
-   readStall <= '1' when (activeChannel = 2 and toDevice = '0' and gpu_dmaRequest = '0') else '0';
+   -- was: fifoIn_Valid or (useDataDirect and dma_wr) or (toDevice = 0 and not fifoOut_NearFull
+   --      and wordAccu = 0 and not readStall), readStall = (activeChannel = 2 and toDevice = 0
+   --      and gpu_dmaRequest = 0). Same function, split so gpu_dmaRequest comes last.
+   stepPre  <= '1' when (fifoIn_Valid = '1' or (useDataDirect = '1' and dma_wr = '1') or
+                         (toDevice = '0' and fifoOut_NearFull = '0' and wordAccu = 0 and activeChannel /= 2)) else '0';
+   stepGpu  <= '1' when (toDevice = '0' and fifoOut_NearFull = '0' and wordAccu = 0 and activeChannel = 2) else '0';
+   stepWork <= stepPre or (stepGpu and gpu_dmaRequest);
 
    chopsize     <= to_unsigned(1, 8) sll to_integer(dmaSettings.D_CHCR(18 downto 16));
    chopwaittime <= to_unsigned(1, 8) sll to_integer(dmaSettings.D_CHCR(22 downto 20));
@@ -256,6 +271,7 @@ begin
       variable triggerPrio     : unsigned(2 downto 0);
       variable checkIRQ        : std_logic;
       variable addtime         : integer range 0 to 511;
+      variable chopStep        : std_logic;
    begin
       if rising_edge(clk1x) then
       
@@ -673,19 +689,24 @@ begin
                   end if;
                
                when WORKING =>
-                  if (fifoIn_Valid = '1' or (useDataDirect = '1' and dma_wr = '1') or (toDevice = '0' and fifoOut_NearFull = '0' and wordAccu = 0 and readStall = '0')) then
-                     REP_target  <= REP_target + 1;
-                     case (activeChannel) is
-                     
-                        when 0 =>
+                  -- The data move of a step. Only a GPU read waits for the GPU's request (clk2x, can change
+                  -- half a clk1x period before the edge), so every other branch names stepPre itself and
+                  -- only the GPU read branch uses stepWork. A shared enable (one mux for all channels) let synthesis
+                  -- build one net with the request on it and route it to every channel's registers.
+                  case (activeChannel) is
+
+                     when 0 =>
+                        if (stepPre = '1') then
                            if (toDevice = '1') then
-                              DMA_MDEC_writeEna <= '1'; 
-                              DMA_MDEC_write    <= dma_data;  
+                              DMA_MDEC_writeEna <= '1';
+                              DMA_MDEC_write    <= dma_data;
                            else
                               report "read from MDEC in not possible" severity failure;
                            end if;
-                        
-                        when 1 =>
+                        end if;
+
+                     when 1 =>
+                        if (stepPre = '1') then
                            if (toDevice = '0') then
                               fifoOut_Wr                <= not dmaSettings.D_MADR(23);
                               fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
@@ -693,27 +714,31 @@ begin
                            else
                               report "write to MDEC out not possible" severity failure;
                            end if;
-                     
-                        when 2 =>
-                           if (toDevice = '1') then
-                              DMA_GPU_writeEna  <= '1'; 
+                        end if;
+
+                     when 2 =>
+                        if (toDevice = '1') then
+                           if (stepPre = '1') then
+                              DMA_GPU_writeEna  <= '1';
                               DMA_GPU_write     <= dma_data;
-                           else
+                           end if;
+                        else
+                           if (stepWork = '1') then
                               fifoOut_Wr                <= not dmaSettings.D_MADR(23);
                               fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
                               fifoOut_Din(31 downto 0)  <= DMA_GPU_read;
                            end if;
-                           
-                        when 3 =>
-                           if (toDevice = '0') then
-                              fifoOut_Wr                <= not dmaSettings.D_MADR(23);
-                              fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
-                              fifoOut_Din(31 downto 0)  <= DMA_CD_read & DMA_CD_read_accu;
-                           end if;
-                           
-                        when 4 =>
-                           REP_required <= '1';
-                           REP_target   <= REP_target + 4;
+                        end if;
+
+                     when 3 =>
+                        if (stepPre = '1' and toDevice = '0') then
+                           fifoOut_Wr                <= not dmaSettings.D_MADR(23);
+                           fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
+                           fifoOut_Din(31 downto 0)  <= DMA_CD_read & DMA_CD_read_accu;
+                        end if;
+
+                     when 4 =>
+                        if (stepPre = '1') then
                            if (toDevice = '1') then
                               DMA_SPU_writeEna  <= '1';
                               DMA_SPU_write     <= fifoIn_Dout(15 downto 0);
@@ -722,23 +747,38 @@ begin
                               fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
                               fifoOut_Din(31 downto 0)  <= DMA_SPU_read & DMA_SPU_read_accu;
                            end if;
-                           
-                        when 6 =>
-                           if (toDevice = '0') then
-                              fifoOut_Wr                <= not dmaSettings.D_MADR(23);
-                              fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
-                              if (wordcount = 1) then
-                                 fifoOut_Din(31 downto 0) <= x"00FFFFFF";
-                              else
-                                 fifoOut_Din(31 downto 0) <= x"00" & std_logic_vector(dmaSettings.D_MADR(23 downto 2) - 1) & "00";
-                              end if;
+                        end if;
+
+                     when 6 =>
+                        if (stepPre = '1' and toDevice = '0') then
+                           fifoOut_Wr                <= not dmaSettings.D_MADR(23);
+                           fifoOut_Din(52 downto 32) <= std_logic_vector(dmaSettings.D_MADR(22 downto 2));
+                           if (wordcount = 1) then
+                              fifoOut_Din(31 downto 0) <= x"00FFFFFF";
+                           else
+                              fifoOut_Din(31 downto 0) <= x"00" & std_logic_vector(dmaSettings.D_MADR(23 downto 2) - 1) & "00";
                            end if;
-                     
-                        when others => report "DMA channel not implemented" severity failure; 
-                     end case;
-                     
-                     if (ram8mb = '0') then
+                        end if;
+
+                     when others =>
+                        if (stepPre = '1') then
+                           report "DMA channel not implemented" severity failure;
+                        end if;
+                  end case;
+
+                  -- shared by all channels' FIFO writes, so it keeps the full step condition
+                  if (ram8mb = '0') then
+                     if ((activeChannel = 2 and toDevice = '0' and stepWork = '1') or
+                         (not (activeChannel = 2 and toDevice = '0') and stepPre = '1')) then
                         fifoOut_Din(52 downto 51) <= "00";
+                     end if;
+                  end if;
+
+                  if (stepWork = '1') then
+                     REP_target  <= REP_target + 1;
+                     if (activeChannel = 4) then
+                        REP_required <= '1';
+                        REP_target   <= REP_target + 4;
                      end if;
                      
                      if (directionNeg = '1')  then 
@@ -804,10 +844,7 @@ begin
                         case (dmaSettings.D_CHCR(10 downto 9)) is
                            when "00" => -- manual
                               if (dmaSettings.D_CHCR(8) = '1' and dmaSettings.D_BCR(15 downto 0) > 0) then
-                                 dmaState <= PAUSING;
-                                 dmaArray(activeChannel).chopwaiting   <= '1';
-                                 dmaArray(activeChannel).chopwaitcount <= chopwaittime;
-                                 dmaArray(activeChannel).D_CHCR(28)    <= '1';
+                                 dmaState <= PAUSING;   -- channel registers: see the block below
                               else
                                  checkIRQ := '1';
                                  dmaState <= STOPPING;
@@ -820,9 +857,7 @@ begin
                                  dmaState <= STOPPING;
                                  checkIRQ := '1';
                               else
-                                 dmaState <= PAUSING;
-                                 dmaArray(activeChannel).chopwaiting   <= '1';
-                                 dmaArray(activeChannel).chopwaitcount <= x"02";
+                                 dmaState <= PAUSING;   -- channel registers: see the block below
                               end if;
                            
                            when "10" => -- linked list
@@ -832,9 +867,7 @@ begin
                                  dmaState <= STOPPING;
                               else
                                  dmaState <= PAUSING;
-                                 paused   <= '1';
-                                 dmaArray(activeChannel).chopwaiting   <= '1';
-                                 dmaArray(activeChannel).chopwaitcount <= x"02";
+                                 paused   <= '1';       -- channel registers: see the block below
                               end if;
                            
                            when others => null;
@@ -872,6 +905,41 @@ begin
                      end if;
                      
                   end if;
+
+                  -- End of a block: the channel's own chopping registers, unrolled per channel so that only
+                  -- channel 2 (reading) mentions stepWork; for every other channel the source only has
+                  -- stepPre, which equals stepWork there. Same conditions as the dmaState decisions above
+                  -- (values before this edge).
+                  for k in 0 to 6 loop
+                     if (activeChannel = k) then
+                        if (k = 2 and toDevice = '0') then
+                           chopStep := stepWork;
+                        else
+                           chopStep := stepPre;
+                        end if;
+                        if (chopStep = '1' and wordcount <= 1) then
+                           case (dmaSettings.D_CHCR(10 downto 9)) is
+                              when "00" => -- manual
+                                 if (dmaSettings.D_CHCR(8) = '1' and dmaSettings.D_BCR(15 downto 0) > 0) then
+                                    dmaArray(k).chopwaiting   <= '1';
+                                    dmaArray(k).chopwaitcount <= chopwaittime;
+                                    dmaArray(k).D_CHCR(28)    <= '1';
+                                 end if;
+                              when "01" => -- request
+                                 if (blocksleft /= 0) then
+                                    dmaArray(k).chopwaiting   <= '1';
+                                    dmaArray(k).chopwaitcount <= x"02";
+                                 end if;
+                              when "10" => -- linked list
+                                 if (nextAddr(23) = '0') then
+                                    dmaArray(k).chopwaiting   <= '1';
+                                    dmaArray(k).chopwaitcount <= x"02";
+                                 end if;
+                              when others => null;
+                           end case;
+                        end if;
+                     end if;
+                  end loop;
                
                when STOPPING =>
                   autoread <= '0';

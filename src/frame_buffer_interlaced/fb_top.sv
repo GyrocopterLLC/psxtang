@@ -1,6 +1,11 @@
 module frame_buffer_top #(
     // ** Global parameters **
     parameter int BURST_SIZE = 48, // Number of pixels per burst
+    // Read bursts buffered ahead of the output (fb_read_control). 6 bursts of 9 words need the 64
+    // word output FIFO ((6-1)*9 + 1 + 9 = 55 words) and give the DDR3 5 bursts of display time,
+    // about 4 us at 640 wide (8 us at 320) per read. 3 fits a 32 word FIFO (about 1.6 us).
+    parameter int PREFETCH_BURSTS = 6,
+    parameter int OUT_FIFO_DEPTH = 64, // output FIFO words, a power of 2 (fb_mem_control)
     parameter int PIXEL_SIZE = 24, // Bits per pixel (24 bit = 888 format)
     parameter int MEMORY_WIDTH = 128,  // Memory data word size
 
@@ -61,7 +66,13 @@ module frame_buffer_top #(
     output logic [ADDR_WIDTH-1:0]   mem_addr_o,
     output logic [MEMORY_WIDTH-1:0] mem_wr_data_o,
     input  logic [MEMORY_WIDTH-1:0] mem_rd_data_i,
-    input  logic                    mem_rd_data_valid_i
+    input  logic                    mem_rd_data_valid_i,
+
+    // ** Debug ** (outputs not synchronized: vout_clk and mem_clk domains)
+    input  logic                    dbg_clear_i,          // toggle to clear both
+    output logic [15:0]             dbg_underrun_lines_o, // output lines shown with missing DDR3 data
+    output logic [15:0]             dbg_max_rd_latency_o, // longest read burst latency, mem_clk cycles
+    output logic [31:0]             dbg_wr_o              // write side, see fb_mem_control
 );
 
 // Video input (write) controller to memory controller
@@ -74,6 +85,8 @@ logic                   vin_buf_data_ready;
 logic                   vin_buf_data_flush;
 logic [9:0]             vin_line_length;
 logic [1:0]             vin_frame_slot;
+logic [1:0]             vin_rd_even_slot;
+logic [1:0]             vin_rd_odd_slot;
 
 // Video output (read) controller to memory controller
 logic                   vout_buf_data_req;
@@ -84,6 +97,7 @@ logic                   vout_buf_rd_complete;
 logic                   vout_buf_rd_en;
 logic                   vout_frame_update;
 logic [PIXEL_SIZE-1:0]  vout_buf_rd_data;
+logic                   vout_buf_empty;
 
 // Interlaced video detection
 // Whenever vin_il_frame_i toggles, set interlaced
@@ -93,10 +107,6 @@ logic [2:0]             il_count;
 logic                   ifl1, ifl2;
 logic                   ivs1, ivs2;
 logic                   i_interlace_active;
-logic                   o_interlace_active;
-logic                   m_interlace_active;
-logic                   o_il_frame;
-logic                   m_il_frame;
 
 always_ff @(posedge vin_clk_i or negedge rstn_i) begin
     if(!rstn_i) begin
@@ -124,37 +134,6 @@ always_ff @(posedge vin_clk_i or negedge rstn_i) begin
     end
 end
 
-// dual FF cdc modules for two signals:
-// - interlace active
-// - interlaced frame
-cdc_dualff ilact_to_mem_cdc(
-    .rstn_i(rstn_i),
-    .sig_src_i(i_interlace_active),
-    .clk_dest_i(mem_clk_i),
-    .sig_dest_o(m_interlace_active)
-);
-
-cdc_dualff ilact_to_vout_cdc(
-    .rstn_i(rstn_i),
-    .sig_src_i(i_interlace_active),
-    .clk_dest_i(vout_clk_i),
-    .sig_dest_o(o_interlace_active)
-);
-
-cdc_dualff ilframe_to_mem_cdc(
-    .rstn_i(rstn_i),
-    .sig_src_i(vin_il_frame_i),
-    .clk_dest_i(mem_clk_i),
-    .sig_dest_o(m_il_frame)
-);
-
-cdc_dualff ilframe_to_vout_cdc(
-    .rstn_i(rstn_i),
-    .sig_src_i(vin_il_frame_i),
-    .clk_dest_i(vout_clk_i),
-    .sig_dest_o(o_il_frame)
-);
-
 fb_mem_control
 #(
     .ADDR_WIDTH(ADDR_WIDTH),
@@ -162,7 +141,8 @@ fb_mem_control
     .PIXEL_SIZE(PIXEL_SIZE),
     .BURST_SIZE(BURST_SIZE),
     .MAX_LINE_WIDTH(MAX_LINE_WIDTH),
-    .MEM_INCREMENT(MEM_INCREMENT)
+    .MEM_INCREMENT(MEM_INCREMENT),
+    .OUT_FIFO_DEPTH(OUT_FIFO_DEPTH)
 )
 memctrl
 (
@@ -189,23 +169,29 @@ memctrl
     .vin_buf_data_flush_i(vin_buf_data_flush),
     .vin_line_length_i(vin_line_length),
     .vin_frame_slot_i(vin_frame_slot),
+    .vin_rd_even_slot_i(vin_rd_even_slot),
+    .vin_rd_odd_slot_i(vin_rd_odd_slot),
 
     .vout_clk_i,
     .vout_buf_data_req_i(vout_buf_data_req),
     .vout_buf_rd_line_i(vout_buf_rd_line),
     .vout_buf_rd_pixel_i(vout_buf_rd_pixel),
     .vout_buf_rd_word_i(vout_buf_rd_word),
-    .vout_interlace_active_i(o_interlace_active),
-    .vout_il_frame_i(o_il_frame),
     .vout_buf_rd_complete_o(vout_buf_rd_complete),
     .vout_frame_update_i(vout_frame_update),
     .vout_buf_rd_en_i(vout_buf_rd_en),
-    .vout_buf_rd_data_o(vout_buf_rd_data)
+    .vout_buf_rd_data_o(vout_buf_rd_data),
+    .vout_buf_empty_o(vout_buf_empty),
+
+    .dbg_clear_i,
+    .dbg_max_rd_latency_o,
+    .dbg_wr_o
 );
 
 fb_read_control
 #(
     .BURST_SIZE(BURST_SIZE),
+    .PREFETCH_BURSTS(PREFETCH_BURSTS),
     .PIXEL_SIZE(PIXEL_SIZE),
     .MEMORY_WIDTH(MEMORY_WIDTH),
     .VOUT_WIDTH(VOUT_WIDTH),
@@ -247,7 +233,11 @@ rdctrl
     .vout_buf_rd_complete_i(vout_buf_rd_complete),
     .vout_frame_update_o(vout_frame_update),
     .vout_buf_rd_en_o(vout_buf_rd_en),
-    .vout_buf_rd_data_i(vout_buf_rd_data)
+    .vout_buf_rd_data_i(vout_buf_rd_data),
+    .vout_buf_empty_i(vout_buf_empty),
+
+    .dbg_clear_i,
+    .dbg_underrun_lines_o
 );
 
 fb_write_control
@@ -284,7 +274,9 @@ wrctrl
     .vin_buf_data_flush_o(vin_buf_data_flush),
     .vin_line_length_o(vin_line_length),
 
-    .vin_frame_slot_o(vin_frame_slot)
+    .vin_frame_slot_o(vin_frame_slot),
+    .vin_rd_even_slot_o(vin_rd_even_slot),
+    .vin_rd_odd_slot_o(vin_rd_odd_slot)
 );
 
 endmodule

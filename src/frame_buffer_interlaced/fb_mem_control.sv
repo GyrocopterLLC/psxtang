@@ -21,7 +21,10 @@ module fb_mem_control #(
     parameter int PIXEL_SIZE = 24,
     parameter int BURST_SIZE = 16, // Number of pixels per burst
     parameter int MAX_LINE_WIDTH = 9, // Bits needed to describe the number of memory words per line
-    parameter int MEM_INCREMENT = 1 // in counts of bursts (128bit/16byte)
+    parameter int MEM_INCREMENT = 1, // in counts of bursts (128bit/16byte)
+    // Output (DDR3 -> HDMI) FIFO depth in memory words, a power of 2. It must hold the read-ahead:
+    // (PREFETCH_BURSTS-1) bursts + 1 word + the burst being written (see fb_read_control).
+    parameter int OUT_FIFO_DEPTH = 32
 )(
     input  logic                    rstn_i,
 
@@ -48,6 +51,8 @@ module fb_mem_control #(
     input  logic                    vin_buf_data_flush_i, // FIFO flush command
     input  logic [9:0]              vin_line_length_i, // Length of a line counted in memory words
     input  logic [1:0]              vin_frame_slot_i, // triple buffering uses 3 slots. Increment on Vsync
+    input  logic [1:0]              vin_rd_even_slot_i, // newest complete even field (vin_clk domain)
+    input  logic [1:0]              vin_rd_odd_slot_i,  // newest complete odd field (same slot when progressive)
 
     // Video output interface
     input  logic                    vout_clk_i,
@@ -55,12 +60,20 @@ module fb_mem_control #(
     input  logic [8:0]              vout_buf_rd_line_i,
     input  logic [9:0]              vout_buf_rd_pixel_i,
     input  logic [9:0]              vout_buf_rd_word_i, // Memory data word number for start of most recent burst
-    input  logic                    vout_interlace_active_i, // Video input is interlaced
-    input  logic                    vout_il_frame_i, // Currently active input frame => 0: odd lines frame, 1: even lines frame
     output logic                    vout_buf_rd_complete_o, // asserted when burst read is complete
     input  logic                    vout_frame_update_i, // used to latch the current frame slot in the triple buffer
     input  logic                    vout_buf_rd_en_i,
-    output logic [PIXEL_SIZE-1:0]   vout_buf_rd_data_o
+    output logic [PIXEL_SIZE-1:0]   vout_buf_rd_data_o,
+    output logic                    vout_buf_empty_o, // output FIFO holds no data word
+
+    // debug: longest time in mem_clk cycles from a read burst request reaching this domain to its
+    // last data word (sampled: one burst at a time), saturating; cleared when dbg_clear_i toggles
+    input  logic                    dbg_clear_i,
+    output logic [15:0]             dbg_max_rd_latency_o,
+    // debug, write side: [31:16] input words lost (input_mem_fifo or write queue full, vin_clk),
+    // [15:8] most words seen waiting in input_mem_fifo (of 32), [7:0] longest wait of a queued write
+    // at the head of the queue in units of 8 mem_clk cycles (both mem_clk), saturating
+    output logic [31:0]             dbg_wr_o
 );
 
 // tabs = 4 spaces
@@ -251,6 +264,7 @@ end
 
 logic m_fifo_pop;
 logic [5:0] m_input_fifo_count;
+logic i_in_full; // input_mem_fifo full (vin_clk): a pushed word would be lost
 
 cdc_fifo_ssram #(
     .RD_D_SIZE(MEMORY_WIDTH),
@@ -275,14 +289,14 @@ cdc_fifo_ssram #(
     .Almost_Empty(),
     .Almost_Full(),
     .Empty(),
-    .Full()
+    .Full(i_in_full)
 );
 
 cdc_fifo_ssram #(
     .RD_D_SIZE(MEMORY_WIDTH),
     .WR_D_SIZE(MEMORY_WIDTH),
-    .RD_DEPTH(32),
-    .WR_DEPTH(32)
+    .RD_DEPTH(OUT_FIFO_DEPTH),
+    .WR_DEPTH(OUT_FIFO_DEPTH)
 ) output_mem_fifo
 (
     .Data(mem_rd_data_i),
@@ -300,7 +314,7 @@ cdc_fifo_ssram #(
     .Rnum(),
     .Almost_Empty(),
     .Almost_Full(),
-    .Empty(),
+    .Empty(vout_buf_empty_o),
     .Full()
 );
 
@@ -327,159 +341,127 @@ always_comb begin
         i_wr_addr[(i_addr_shift+9) +: 2] = 2'b00;
 end
 
-// ** Frame slot for output (read) **
-// We need to latch the current frame slot when starting an output frame
-// If we don't do that, it could change randomly during the output, causing
-// glitches in the video frame
-
-logic [1:0] i_frame_slot_Gray;
-logic [1:0] o_frame_slot_Gray_cdc [0:1] = '{2{2'b00}};
-logic [1:0] o_frame_slot;
-// interlace video mode needs to latch the "half" slot, whether the
-// input is currently odd or even lines
-logic       o_il_frame; // already CDC'd in the fb_top module
-
-// convert video input frame slot to Gray code
-// super simple 2-bit binary-to-Gray conversion
-always_comb begin
-    case(vin_frame_slot_i)
-    2'b00:
-        i_frame_slot_Gray = 2'b00;
-    2'b01:
-        i_frame_slot_Gray = 2'b01;
-    2'b10:
-        i_frame_slot_Gray = 2'b11;
-    2'b11:
-        i_frame_slot_Gray = 2'b10;
-    endcase
+// The write address is taken when the write / flush request is made: the memory side picks it up
+// later (after the request crosses clock domains, or later still when it waits behind a read), and
+// by then the line, word or frame slot inputs may already describe the next burst.
+logic [ADDR_WIDTH-1:0] i_wr_addr_q;
+always_ff @(posedge vin_clk_i or negedge rstn_i) begin
+    if (!rstn_i)
+        i_wr_addr_q <= '0;
+    else if (vin_buf_data_ready_i || vin_buf_data_flush_i)
+        i_wr_addr_q <= i_wr_addr;
 end
 
-// clock domain crossing of the Gray coded signal
-always_ff @(posedge vout_clk_i or negedge rstn_i) begin
-    if(!rstn_i) begin
-        o_frame_slot_Gray_cdc[0] <= 2'b00;
-        o_frame_slot_Gray_cdc[1] <= 2'b00;
+// ** Write request queue (vin_clk -> mem_clk) **
+// Every burst, and the part burst at the end of a line (flush), queues its own address and the number
+// of words it put into input_mem_fifo. The memory side writes them in order, each once all of its
+// words have reached the memory clock domain. This replaced a request pulse and a flush pulse that set
+// one pending flag and shared one address register: a write that waited behind DDR3 traffic for
+// longer than a burst of input pixels merged with the next one or took its address, so its words
+// landed in the wrong place (a single bad line on screen for a frame).
+// Every queued request owns at least one word still in input_mem_fifo (32 words), so a 32 entry queue
+// cannot overflow.
+localparam int WQ_WORDS_W = 4;   // words per request: up to MEM_BURST_SIZE (9)
+localparam int WQ_W = ADDR_WIDTH + WQ_WORDS_W;
+logic                  i_in_push;
+logic                  i_req_q;       // a write or flush request was made in the previous cycle
+logic [WQ_WORDS_W-1:0] i_words;       // words put into input_mem_fifo since the last request
+logic [WQ_WORDS_W-1:0] i_req_words;
+logic                  i_wq_wr, i_wq_full;
+assign i_in_push   = i_fifo_wr && !i_in_full;
+assign i_req_words = i_words + WQ_WORDS_W'(i_in_push);
+// one cycle after the request: its address is in i_wr_addr_q and its last word (if it has one,
+// i_fifo_wr follows the burst's last pixel or the flush by a cycle) is being pushed now
+assign i_wq_wr     = i_req_q && (i_req_words != 0);
+
+always_ff @(posedge vin_clk_i or negedge rstn_i) begin
+    if (!rstn_i) begin
+        i_req_q <= 0;
+        i_words <= 0;
     end else begin
-        o_frame_slot_Gray_cdc[0] <= i_frame_slot_Gray;
-        o_frame_slot_Gray_cdc[1] <= o_frame_slot_Gray_cdc[0];
+        i_req_q <= vin_buf_data_ready_i || vin_buf_data_flush_i;
+        if (i_req_q)
+            i_words <= 0;
+        else if (i_in_push)
+            i_words <= i_words + 1'b1;
     end
 end
 
-// latch the frame slot for output on the rising edge of Vsync
+logic [WQ_W-1:0]       m_wq_q;
+logic                  m_wq_empty;
+logic                  m_wq_pop;
+logic [WQ_WORDS_W-1:0] m_wq_words;
+logic                  m_write_ready;
+
+cdc_fifo_ssram #(
+    .RD_D_SIZE(WQ_W),
+    .WR_D_SIZE(WQ_W),
+    .RD_DEPTH(32),
+    .WR_DEPTH(32)
+) write_req_fifo
+(
+    .Data({i_req_words, i_wr_addr_q}),
+    .WrClk(vin_clk_i),
+    .RdClk(mem_clk_i),
+    .WrEn(i_wq_wr),
+    .RdEn(m_wq_pop),
+    .Reset(!rstn_i),
+    .AlmostEmptySetTh(5'd1),
+    .AlmostEmptyClrTh(5'd2),
+    .AlmostFullSetTh(5'd29),
+    .AlmostFullClrTh(5'd27),
+    .Q(m_wq_q),
+    .Wnum(),
+    .Rnum(),
+    .Almost_Empty(),
+    .Almost_Full(),
+    .Empty(m_wq_empty),
+    .Full(i_wq_full)
+);
+
+assign m_wq_words = m_wq_q[ADDR_WIDTH +: WQ_WORDS_W];
+// all of the head request's words are on the memory side of input_mem_fifo (Rnum lags, so this
+// never starts early)
+assign m_write_ready = !m_wq_empty && (m_input_fifo_count >= 6'(m_wq_words));
+
+// ** Frame slots for output (read) **
+// The write controller publishes the slots of the newest complete even and odd field and changes
+// them only when a field completes (at most once per input field). They cross into vout_clk as one
+// 4 bit word that is only taken when two consecutive synchronized samples agree, so the reader
+// never sees half of an update, and the reader latches them for a whole output frame at
+// vout_frame_update_i. Lines are read from the slot of their parity (same slot when progressive).
+// This replaced a Gray coded copy of the current write slot (not Gray across the 2 -> 0 wrap) plus a
+// separately synchronized field flag. The GPU flips that flag a line after vsync, and an output
+// frame that started in that window took its even lines from the slot the writer was about to fill:
+// torn lines in moving bands on HDMI in interlaced modes.
+logic [3:0] o_slots_s1, o_slots_s2, o_slots_s3, o_slots_stable;
+logic [1:0] o_even_slot, o_odd_slot;
+
 always_ff @(posedge vout_clk_i or negedge rstn_i) begin
     if(!rstn_i) begin
-        o_frame_slot <= 2'b00;
+        o_slots_s1 <= 4'b1010;
+        o_slots_s2 <= 4'b1010;
+        o_slots_s3 <= 4'b1010;
+        o_slots_stable <= 4'b1010;
+        o_even_slot <= 2'd2;
+        o_odd_slot <= 2'd2;
     end else begin
+        o_slots_s1 <= {vin_rd_odd_slot_i, vin_rd_even_slot_i};
+        o_slots_s2 <= o_slots_s1;
+        o_slots_s3 <= o_slots_s2;
+        if (o_slots_s2 == o_slots_s3)
+            o_slots_stable <= o_slots_s3;
         if (vout_frame_update_i) begin
-            // simple 2-bit Gray-to-binary conversion
-            case(o_frame_slot_Gray_cdc[1])
-            2'b00:
-                o_frame_slot <= 2'b00;
-            2'b01:
-                o_frame_slot <= 2'b01;
-            2'b11:
-                o_frame_slot <= 2'b10;
-            2'b10:
-                o_frame_slot <= 2'b11;
-            endcase
-            o_il_frame <= vout_il_frame_i;
+            o_even_slot <= o_slots_stable[1:0];
+            o_odd_slot  <= o_slots_stable[3:2];
         end
     end
 end
-
-// non interlaced version
-// always_comb begin
-//     o_rd_addr = vout_buf_rd_word_i;
-//     o_rd_addr[i_addr_shift +: 9] = vout_buf_rd_line_i;
-//     if (o_frame_slot != 2'd0)
-//         o_rd_addr[(i_addr_shift+9) +: 2] = (o_frame_slot - 2'd1);
-//     else
-//         o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
-// end
-
-// interlaced version
-//
-// Truth table for frame slots / interlaced frame ID coming from the video input write controller
-/*
-                    ---=== TABLE FOR NON-INTERLACED INPUT ===---
-| Last completed frame  | Current frame (what the inputs show)  | What we need to output    |
-|-----------------------|---------------------------------------|---------------------------|
-|           0           |                 1                     |          0                |
-|           1           |                 2                     |          1                |
-|           2           |                 0                     |          2                |
-|-----------------------|---------------------------------------|---------------------------|
-
-                        ---=== TABLE FOR INTERLACED INPUT ===---
-                        First il_frame is 0 for even lines (0, 2, 4, 8...478)
-                        Second il_frame is 1 for odd lines (1, 3, 5, 9...479)
-                Output will choose different frame slots for odd or even lines
-| Last completed frame  | Current frame (what the inputs show)  | What we need to output    |
-|-----------------------|---------------------------------------|---------------------------|
-|           0 (0:even)  |                 0 (1:odd)             |    even: 0, odd: 2        |
-|           0 (1:odd)   |                 1 (0:even)            |    even: 0, odd: 0        |
-|           1 (0:even)  |                 1 (1:odd)             |    even: 1, odd: 0        |
-|           1 (1:odd)   |                 2 (0:even)            |    even: 1, odd: 1        |
-|           2 (0:even)  |                 2 (1:odd)             |    even: 2, odd: 1        |
-|           2 (1:odd)   |                 0 (0:even)            |    even: 2, odd: 2        |
-|-----------------------|---------------------------------------|---------------------------|
-
-*/
 
 always_comb begin
     o_rd_addr = vout_buf_rd_word_i;
     o_rd_addr[i_addr_shift +: 9] = vout_buf_rd_line_i;
-
-    if (vout_interlace_active_i) begin
-        if (o_il_frame) begin
-            // current frame is odd lines, last completed is even
-            if (vout_buf_rd_line_i[0]) begin
-                // requesting an odd line
-                case(o_frame_slot)
-                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
-                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
-                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
-                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
-                endcase
-            end else begin
-                // requesting an even line
-                case(o_frame_slot)
-                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
-                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
-                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
-                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
-                endcase
-            end
-        end else begin
-            // current frame is even lines, last completed input frame was odd lines
-            // NOTE:    There's no difference between even and odd line requests below,
-            //          but I'm keeping the code that way for similarity to the code above.
-            if (vout_buf_rd_line_i[0]) begin
-                // requesting an odd line
-                case(o_frame_slot)
-                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
-                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
-                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
-                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
-                endcase
-            end else begin
-                // requesting an even line
-                case(o_frame_slot)
-                2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
-                2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
-                2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
-                default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
-                endcase
-            end
-        end
-    end else begin
-        // non interlaced case
-        case(o_frame_slot)
-        2'd0:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd2;
-        2'd1:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0;
-        2'd2:       o_rd_addr[(i_addr_shift+9) +: 2] = 2'd1;
-        default:    o_rd_addr[(i_addr_shift+9) +: 2] = 2'd0; // default to zero for the impossible frame slot #3
-        endcase
-    end
+    o_rd_addr[(i_addr_shift+9) +: 2] = vout_buf_rd_line_i[0] ? o_odd_slot : o_even_slot;
 end
 
 typedef enum logic[1:0] {
@@ -490,36 +472,14 @@ typedef enum logic[1:0] {
 
 mem_state_t mem_state;
 
-localparam int FLUSH_TIMER_LEN = 4; // cycles after CDC'd flush req is acted upon
 
 logic [MEM_BURST_WIDTH:0] m_read_req_count;
 logic [MEM_BURST_WIDTH:0] m_write_req_count;
 logic m_write_complete;
 logic m_read_complete;
-logic m_write_pending;
-logic m_flush_pending;
 logic m_read_pending;
 logic m_read_req;
-logic m_write_req;
-logic m_flush_req;
-logic [FLUSH_TIMER_LEN-1:0] m_flush_req_d;
 logic [MEM_BURST_WIDTH:0] m_words_to_write;
-
-cdc_pulse write_req_cdc(
-    .rstn_i(rstn_i),
-    .clk_src_i(vin_clk_i),
-    .clk_dest_i(mem_clk_i),
-    .pulse_src_i(vin_buf_data_ready_i),
-    .pulse_dest_o(m_write_req)
-);
-
-cdc_pulse write_flush_cdc(
-    .rstn_i(rstn_i),
-    .clk_src_i(vin_clk_i),
-    .clk_dest_i(mem_clk_i),
-    .pulse_src_i(vin_buf_data_flush_i),
-    .pulse_dest_o(m_flush_req)
-);
 
 cdc_pulse read_req_cdc(
     .rstn_i(rstn_i),
@@ -538,8 +498,12 @@ cdc_pulse read_complete_cdc(
 );
 
 assign mem_rd_en_o = (mem_state == READ) && (m_read_req_count < MEM_BURST_SIZE);
-assign mem_wr_en_o = (mem_state == WRITE) && (m_write_req_count < MEM_BURST_SIZE);
+// m_words_to_write, not MEM_BURST_SIZE: a short write (end of line flush) must stop at its own last
+// word (with MEM_BURST_SIZE it wrote one more word, past the line end, in the cycle WRITE ends)
+assign mem_wr_en_o = (mem_state == WRITE) && (m_write_req_count < m_words_to_write);
 assign m_fifo_pop = mem_wr_en_o && (!mem_busy_i);
+// reads first (the HDMI output can not wait), then the oldest queued write
+assign m_wq_pop = (mem_state == IDLE) && !(m_read_req || m_read_pending) && m_write_ready;
 
 always_ff @(posedge mem_clk_i or negedge rstn_i) begin
     if(!rstn_i) begin
@@ -549,30 +513,15 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
         m_read_req_count <= 0;
         m_write_req_count <= 0;
         m_read_pending <= 0;
-        m_write_pending <= 0;
-        m_flush_pending <= 0;
         mem_addr_o <= 0;
-        m_flush_req_d <= 0;
         m_words_to_write <= 0;
     end else begin
-        // Enforce a few cycles of delay after the flush request
-        // This ensures that the last FIFO push from the video input
-        // side will be present in the memory clock domain, and the
-        // read count will be updated correctly.
-        m_flush_req_d <= {m_flush_req_d[(FLUSH_TIMER_LEN-2):0], m_flush_req};
-
         m_write_complete <= 0;
         m_read_complete <= 0;
 
         if (mem_state != IDLE) begin
             if (m_read_req) begin
                 m_read_pending <= 1;
-            end
-            if (m_write_req) begin
-                m_write_pending <= 1;
-            end
-            if (m_flush_req_d[FLUSH_TIMER_LEN-1]) begin
-                m_flush_pending <= 1;
             end
         end
 
@@ -583,26 +532,12 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
                 m_read_pending <= 0;
                 mem_addr_o <= o_rd_addr;
                 m_read_req_count <= 0;
-                if(m_write_req) begin // simultaneous requests, pend the write
-                    m_write_pending <= 1;
-                end
-                if (m_flush_req_d[FLUSH_TIMER_LEN-1]) begin // also could happen for simultaneous read / flush
-                    m_flush_pending <= 1;
-                end
-            end else if(m_write_req || m_write_pending) begin
+            end else if (m_write_ready) begin
+                // oldest queued write: a whole burst, or the end of a line (flush)
                 mem_state <= WRITE;
-                m_write_pending <= 0;
-                mem_addr_o <= i_wr_addr;
+                mem_addr_o <= m_wq_q[ADDR_WIDTH-1:0];
                 m_write_req_count <= 0;
-                m_words_to_write <= MEM_BURST_SIZE;
-            end else if(m_flush_req_d[FLUSH_TIMER_LEN-1] || m_flush_pending) begin
-                // same as write, but only push the amount currently in
-                // the fifo. might not be a full burst number of words
-                mem_state <= WRITE;
-                m_flush_pending <= 0;
-                mem_addr_o <= i_wr_addr;
-                m_write_req_count <= 0;
-                m_words_to_write <= m_input_fifo_count;
+                m_words_to_write <= (MEM_BURST_WIDTH+1)'(m_wq_words);
             end
         end
         READ: begin
@@ -635,6 +570,87 @@ always_ff @(posedge mem_clk_i or negedge rstn_i) begin
         endcase
     end
 end
+
+// read latency measurement (debug)
+logic [7:0]  m_rd_words_req, m_rd_words_ret, m_lat_target;
+logic [15:0] m_lat_timer;
+logic        m_lat_active;
+logic [2:0]  m_dbg_clr_s;
+always_ff @(posedge mem_clk_i or negedge rstn_i) begin
+    if (!rstn_i) begin
+        m_rd_words_req <= 0;
+        m_rd_words_ret <= 0;
+        m_lat_target <= 0;
+        m_lat_timer <= 0;
+        m_lat_active <= 0;
+        m_dbg_clr_s <= 0;
+        dbg_max_rd_latency_o <= 0;
+    end else begin
+        m_dbg_clr_s <= {m_dbg_clr_s[1:0], dbg_clear_i};
+        if (mem_rd_en_o && !mem_busy_i)
+            m_rd_words_req <= m_rd_words_req + 8'd1;
+        if (mem_rd_data_valid_i)
+            m_rd_words_ret <= m_rd_words_ret + 8'd1;
+        if (m_lat_timer != 16'hFFFF)
+            m_lat_timer <= m_lat_timer + 16'd1;
+        // the previous burst's commands are all issued when the next request arrives (read_control
+        // waits for m_read_complete), so this burst ends with word m_rd_words_req + burst size
+        if (m_read_req && !m_lat_active) begin
+            m_lat_active <= 1;
+            m_lat_timer <= 16'd1;
+            m_lat_target <= m_rd_words_req + MEM_BURST_SIZE;
+        end
+        if (m_lat_active && mem_rd_data_valid_i && ((m_rd_words_ret + 8'd1) == m_lat_target)) begin
+            m_lat_active <= 0;
+            if (m_lat_timer > dbg_max_rd_latency_o)
+                dbg_max_rd_latency_o <= m_lat_timer;
+        end
+        if (m_dbg_clr_s[2] != m_dbg_clr_s[1])
+            dbg_max_rd_latency_o <= 0;
+    end
+end
+
+// write side debug: lost input words (vin_clk), input_mem_fifo high water mark and longest wait of
+// the head of the write queue (mem_clk)
+logic [15:0] i_dbg_lost;
+logic [2:0]  i_dbg_clr_s;
+always_ff @(posedge vin_clk_i or negedge rstn_i) begin
+    if (!rstn_i) begin
+        i_dbg_lost <= 0;
+        i_dbg_clr_s <= 0;
+    end else begin
+        i_dbg_clr_s <= {i_dbg_clr_s[1:0], dbg_clear_i};
+        if (i_dbg_clr_s[2] != i_dbg_clr_s[1])
+            i_dbg_lost <= 0;
+        else if (((i_fifo_wr && i_in_full) || (i_wq_wr && i_wq_full)) && (i_dbg_lost != 16'hFFFF))
+            i_dbg_lost <= i_dbg_lost + 16'd1;
+    end
+end
+
+logic [10:0] m_wq_wait;
+logic [7:0]  m_dbg_max_wait;
+logic [5:0]  m_dbg_max_in;
+always_ff @(posedge mem_clk_i or negedge rstn_i) begin
+    if (!rstn_i) begin
+        m_wq_wait <= 0;
+        m_dbg_max_wait <= 0;
+        m_dbg_max_in <= 0;
+    end else begin
+        if (m_wq_empty || m_wq_pop)
+            m_wq_wait <= 0;
+        else if (m_wq_wait != 11'h7FF)
+            m_wq_wait <= m_wq_wait + 11'd1;
+        if (m_wq_pop && (m_wq_wait[10:3] > m_dbg_max_wait))
+            m_dbg_max_wait <= m_wq_wait[10:3];
+        if (m_input_fifo_count > m_dbg_max_in)
+            m_dbg_max_in <= m_input_fifo_count;
+        if (m_dbg_clr_s[2] != m_dbg_clr_s[1]) begin
+            m_dbg_max_wait <= 0;
+            m_dbg_max_in <= 0;
+        end
+    end
+end
+assign dbg_wr_o = {i_dbg_lost, 2'b00, m_dbg_max_in, m_dbg_max_wait};
 
 function logic[$clog2(MAX_LINE_WIDTH):0] calc_line_width (input logic [9:0] line_len);
     integer clw_i;

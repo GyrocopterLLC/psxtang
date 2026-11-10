@@ -34,74 +34,66 @@ module ahb2wb_pipelined
     input  logic [DW-1:0]   data_i
 );
 
+// Timing: on the AE350 EXTS port HREADYOUT goes into the SoC and comes back out
+// combinationally on HTRANS / HSEL / HADDR. So nothing on the wishbone side is
+// driven from the AHB address phase directly: every request (read or write) is
+// registered in the address phase and offered on wishbone in the next cycle, which
+// costs reads one HCLK. The wishbone outputs (cyc, stb, we, addr, sel) all come
+// from flops; only HWDATA (write data phase) passes straight through.
+
 assign clk_o = HCLK;
 assign HRESP = 1'b0;
 
-logic ahb_trans_in_flight; // one-bit state: if we have already latched an address on previous cycle
-logic ahb_queued_write; // cycle after a write address phase has been accepted. here we can 
-                        // grab the write data since for AHB its on the cycle after the address
-logic ahb_queued_read; // needed only if we are trying to issue a read while stall_i asserted
+logic ahb_trans_in_flight; // an accepted address phase whose data phase is not done yet
+logic ahb_queued_write;    // write offered on wishbone (stb), until not stalled
+logic ahb_queued_read;     // read offered on wishbone (stb), until not stalled
 logic [AW-1:0] latched_address;
+logic [2:0]    latched_size;
+
+logic ahb_accept;
+assign ahb_accept = HTRANS[1] && HREADY && HSEL && HREADYOUT;
 
 always @(posedge HCLK or negedge HRSTN) begin
     if(!HRSTN) begin
         ahb_trans_in_flight <= 0;
     end else begin
-        // determine if latching an address cycle
         if(ahb_trans_in_flight == 0) begin
-            if(HTRANS[1] && HREADY && HSEL && HREADYOUT) begin
+            if(ahb_accept)
                 ahb_trans_in_flight <= 1;
-            end
-        end else begin // ahb_trans_in_flight == 1
-            // once there is a valid data phase (HREADYOUT), then we no longer
-            // have an in-flight transaction
-            if(HREADYOUT) begin
-                if(HTRANS[1] && HREADY && HSEL)
-                    // but the data phase could be an address phase too!
-                    ahb_trans_in_flight <= 1;
-                else
-                    ahb_trans_in_flight <= 0;
-            end
+        end else begin
+            // data phase done (HREADYOUT); it may also be the next address phase
+            if(HREADYOUT)
+                ahb_trans_in_flight <= HTRANS[1] && HREADY && HSEL;
         end
     end
 end
 
-// write is queued in AHB address phase
-// we only get the address for the first cycle where HREADYOUT is asserted,
-// it's not guaranteed to be held steady
-
-// reads are queued only if stall_i was asserted
+// the address and size are only valid in the address phase, keep them for the request
 always @(posedge HCLK or negedge HRSTN) begin
     if(!HRSTN) begin
         ahb_queued_write <= 0;
         ahb_queued_read <= 0;
         latched_address <= 0;
+        latched_size <= 0;
     end else begin
-        if ((HTRANS[1] && HREADY && HSEL && HREADYOUT) && HWRITE) begin
-            ahb_queued_write <= 1;
+        if(ahb_accept) begin
             latched_address <= HADDR;
-        end else if(!stall_i) begin
-            // keep cyc / stb active as long as there's a stall
-            ahb_queued_write <= 0;
+            latched_size <= HSIZE;
         end
 
-        if ((HTRANS[1] && HREADY && HSEL && HREADYOUT) && (!HWRITE) && (stall_i)) begin
-            // stalled read transaction
+        if(ahb_accept && HWRITE)
+            ahb_queued_write <= 1;
+        else if(!stall_i)
+            ahb_queued_write <= 0;
+
+        if(ahb_accept && !HWRITE)
             ahb_queued_read <= 1;
-            latched_address <= HADDR;
-        end else if(!stall_i) begin
+        else if(!stall_i)
             ahb_queued_read <= 0;
-        end
     end
 end
 
-// HREADYOUT logic:
-// when we don't have a previous address (ahb_trans_in_flight == 0),
-// we can accept the address cycle. Regardless if read or write.
-
-// When we do have a previous address, then our HREADYOUT needs to reflect
-// the data state.
-
+// HREADYOUT: free when nothing is in flight, otherwise the data phase ends with ack
 always @(*) begin
     case (ahb_trans_in_flight)
     0: HREADYOUT = 1;
@@ -109,35 +101,19 @@ always @(*) begin
     endcase
 end
 
-// AHB reads: 
-// issued immediately to wishbone
-// AHB writes:
-// queued. The data phase of AHB is needed for the write data
+// cyc covers the whole transfer, from the cycle after the address phase to the ack
+assign cyc_o = ahb_trans_in_flight;
 
-// cyc_o needs to be asserted either: as soon as a read transaction comes in, or the cycle after a write transaction
-// and it should stay asserted as long as we are waiting on a transaction
-// Thankfully the "ahb_trans_in_flight" signal will go high the cycle after a write, and it stays high for the
-// whole transaction, so we can just use that.
-assign cyc_o = ((HTRANS[1] && HREADY && HSEL && HREADYOUT) && (!HWRITE)) || ahb_trans_in_flight;
-
-// stb_o needs to be asserted just during the read (same cycle as AHB address phase for the read)
-// or the cycle after a write so we have write data ready to send
-// if read was stalled, continue to hold stb_o high until stall is released
-assign stb_o = ((HTRANS[1] && HREADY && HSEL && HREADYOUT) && (!HWRITE)) || ahb_queued_write || ahb_queued_read;
+// stb is offered the cycle after the address phase and held while stalled
+assign stb_o = ahb_queued_write || ahb_queued_read;
 
 assign we_o = ahb_queued_write;
 
-// wishbone address: latched for writes, passthrough for reads. unless stalled. then use the latched address for reads.
-always @(*) begin
-    if(ahb_queued_write || ahb_queued_read)
-        addr_o = latched_address;
-    else
-        addr_o = HADDR;
-end
+assign addr_o = latched_address;
 
-assign data_o = HWDATA; // nothing special here, only valid during cyc_o and stb_o and we_o high
+assign data_o = HWDATA; // AHB write data phase = the cycle stb is offered (held by AHB while not ready)
 
-assign HRDATA = data_i; // again, no fancy processing. only valid when ACK'ing a read transaction
+assign HRDATA = data_i; // only valid when ACK'ing a read transaction
 
 
 // NOTE
@@ -145,23 +121,23 @@ assign HRDATA = data_i; // again, no fancy processing. only valid when ACK'ing a
 // make manual changes below if changing bus width
 always @(*) begin
     sel_o = '0;
-    case(HSIZE)
+    case(latched_size)
     3'b000: // byte
     begin
-        sel_o[addr_o[1:0]] = 1;
+        sel_o[latched_address[1:0]] = 1;
     end
     3'b001: // half-word
     begin
-        sel_o[{addr_o[1], 1'b0}] = 1;
-        sel_o[{addr_o[1], 1'b1}] = 1;
+        sel_o[{latched_address[1], 1'b0}] = 1;
+        sel_o[{latched_address[1], 1'b1}] = 1;
     end
     3'b010: // word
     begin
         sel_o[3:0] = 4'b1111;
     end
-    default: begin 
+    default: begin
         // any other HSIZE is rejected
-    end 
+    end
     endcase
 end
 

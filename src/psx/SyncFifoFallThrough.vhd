@@ -9,22 +9,24 @@ entity SyncFifoFallThrough is
       SIZE              : integer;
       DATAWIDTH         : integer;
       NEARFULLDISTANCE  : integer;
-      NEAREMPTYDISTANCE : integer := 0
+      NEAREMPTYDISTANCE : integer := 0;
+      DUP_EMPTY         : boolean := false   -- psxtang: also drive EmptyDup (see below)
    );
-   port 
-   ( 
+   port
+   (
       clk         : in  std_logic;
       reset       : in  std_logic;
-                  
+
       Din         : in  std_logic_vector(DATAWIDTH - 1 downto 0);
-      Wr          : in  std_logic; 
+      Wr          : in  std_logic;
       Full        : out std_logic := '0';
       NearFull    : out std_logic := '0';
-         
+
       Dout        : out std_logic_vector(DATAWIDTH - 1 downto 0) := (others => '0');
       Rd          : in  std_logic;
       Empty       : out std_logic := '1';
-      NearEmpty   : out std_logic := '0'
+      NearEmpty   : out std_logic := '0';
+      EmptyDup    : out std_logic := '1'     -- copy of Empty in its own flip-flop (DUP_EMPTY only)
    );
 end;
 
@@ -105,9 +107,47 @@ begin
             end if;
             
             fifocnt <= newCount;
-            
+
          end if;
       end if;
    end process;
+
+   -- psxtang: a second Empty register with the same next state logic, so it holds the same value
+   -- on every clock. It lets a far away load (the GPU's VRAM->CPU FIFO feeding the clk1x DMA) have
+   -- a flip-flop placed next to it instead of sharing the one that drives the FIFO's own logic.
+   gEmptyDup: if DUP_EMPTY generate
+      signal empty_q : std_logic := '1';
+      attribute syn_preserve : integer;
+      attribute syn_preserve of empty_q : signal is 1;
+      attribute syn_keep : integer;
+      attribute syn_keep of empty_q : signal is 1;
+   begin
+      EmptyDup <= empty_q;
+
+      process(clk)
+         variable newCount : unsigned(SIZEBITS - 1 downto 0);
+      begin
+         if rising_edge(clk) then
+            if (reset = '1') then
+               empty_q <= '1';
+            else
+               newCount := fifocnt;
+               if (Wr = '1' and full_wire = '0') then
+                  if (Rd = '0' or empty_wire = '1') then
+                     newCount := newCount + 1;
+                  end if;
+               elsif (Rd = '1' and empty_wire = '0') then
+                  newCount := newCount - 1;
+               end if;
+
+               if (newCount = 0 or empty_wire = '1' or (fifocnt = 1 and Rd = '1')) then
+                  empty_q <= '1';
+               else
+                  empty_q <= '0';
+               end if;
+            end if;
+         end if;
+      end process;
+   end generate;
 
 end architecture;

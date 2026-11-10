@@ -104,6 +104,7 @@ logic [127:0] mem_rdata_r;
 
 // clock crossing signals
 // --- AHB domain ---
+logic        wr_go;   // write accepted: this is its data phase (HWDATA valid)
 logic        wr_flag; // AHB -> mem
 logic        rd_flag; // AHB -> mem
 logic [1:0]  wr_flag_ack; // mem -> AHB
@@ -217,16 +218,17 @@ function automatic logic [7:0] generate_byte_enables(logic [2:0] size, logic [2:
     return mask;
 endfunction
 
-// Data phase capture
+// Data phase capture. Captured once, in the data phase, at the same edge that raises wr_flag: the
+// mem domain takes data_r / byte_en_r two of its clocks after it sees wr_flag, and these paths are
+// not timed (ahb_clk and ddr_intf_clk are asynchronous). wr_flag used to go up one hclk before the
+// data was captured, which left about 3 ns at 50 / 87.5 MHz, and a write could go out with the
+// previous write's data.
 always_ff @(posedge hclk or negedge hresetn) begin
     if (!hresetn) begin
         data_r <= '0;
         byte_en_r <= '0;
     end else begin
-        if (state == WAIT_MEM) begin
-
-            // --- ??? ---
-            // maybe only latch it one time at the beginning of this state?
+        if (wr_go) begin
             data_r <= hwdata;
             byte_en_r <= hwstrb & generate_byte_enables(size_r, addr_r[2:0]);
         end
@@ -237,13 +239,16 @@ end
 // -- write trigger
 always_ff @(posedge hclk or negedge hresetn) begin
     if(!hresetn) begin
+        wr_go <= '0;
         wr_flag <= '0;
     end else begin
+        wr_go <= (state == AHB_IDLE) && (next_state == WAIT_MEM) && hwrite;
         // reset flags when write is acknowledged in ddr clock domain
         if(wr_flag && wr_flag_ack[1]) begin
             wr_flag <= '0; // reset
         end
-        if((state == AHB_IDLE) && (next_state == WAIT_MEM) && hwrite) begin
+        // raised with the data capture (see above)
+        if(wr_go) begin
             wr_flag <= '1;
         end
     end
@@ -276,6 +281,12 @@ always_ff @(posedge hclk or negedge hresetn) begin
             read_buffer <= mem_rdata_r;
             buffer_valid <= '1;
             buffer_addr <= addr_r[31:4];
+        end
+
+        // a write makes the buffered line stale (it was never dropped, so a read after a write
+        // to the same 16 bytes returned the old data)
+        if((state == AHB_IDLE) && (next_state == WAIT_MEM) && hwrite) begin
+            buffer_valid <= '0;
         end
 
         // if we're doing a quick serve, move the buffer data to hrdata here
@@ -334,8 +345,13 @@ typedef enum logic [2:0] {
 
 memc_state_t mem_state, next_mem_state;
 
-assign mem_wr_complete = mem_state == WRITE_COMPLETE;
-assign mem_rd_complete = mem_state == READ_COMPLETE;
+// mem_wr_complete / mem_rd_complete cross to hclk, so they are flip-flops (set and cleared with the
+// state changes below; always equal to mem_state == WRITE_COMPLETE / READ_COMPLETE). They used to be
+// decoded from mem_state combinationally: on WAIT_READ_CMD (011) -> WAIT_READ_DATA (100) all three
+// state bits change and the decode can glitch through 101 or 010. When the hclk synchronizer caught
+// that, the AHB side finished the read early with the previous read's mem_rdata_r and from then on
+// every transfer got the previous one's completion (the CPU read stale data and crashed at boot,
+// depending on placement).
 
 logic mem_wr_flag_r;
 logic mem_rd_flag_r;
@@ -399,6 +415,8 @@ always_ff @(posedge mem_clk_i or negedge mem_resetn_i) begin
         // mem_cmd_en <= '0;
         // mem_cmd <= '0;
         mem_state <= MEM_IDLE;
+        mem_wr_complete <= '0;
+        mem_rd_complete <= '0;
         mem_wr_start_r <= '0;
         mem_rd_start_r <= '0;
         mem_wr_flag_r <= '0;
@@ -434,12 +452,16 @@ always_ff @(posedge mem_clk_i or negedge mem_resetn_i) begin
         end
 
         WAIT_WRITE_CMD: begin
-            if (!mem_busy_i)
+            if (!mem_busy_i) begin
                 mem_state <= WRITE_COMPLETE;
+                mem_wr_complete <= '1;
+            end
         end
         WRITE_COMPLETE: begin
-            if(mem_wr_complete_ack[1])
+            if(mem_wr_complete_ack[1]) begin
                 mem_state <= MEM_IDLE;
+                mem_wr_complete <= '0;
+            end
         end
 
         WAIT_READ_CMD: begin
@@ -450,15 +472,20 @@ always_ff @(posedge mem_clk_i or negedge mem_resetn_i) begin
             if (mem_rd_data_valid_i) begin
                 mem_rdata_r <= mem_rd_data_i;
                 mem_state <= READ_COMPLETE;
+                mem_rd_complete <= '1;
             end
         end
         READ_COMPLETE: begin
-            if (mem_rd_complete_ack[1])
+            if (mem_rd_complete_ack[1]) begin
                 mem_state <= MEM_IDLE;
+                mem_rd_complete <= '0;
+            end
         end
 
         default: begin
             mem_state <= MEM_IDLE;
+            mem_wr_complete <= '0;
+            mem_rd_complete <= '0;
         end
         endcase
 

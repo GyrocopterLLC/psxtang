@@ -1,0 +1,1 @@
+#define CPUFREQ 200000000u

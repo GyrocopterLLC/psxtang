@@ -278,6 +278,7 @@ architecture arch of gpu is
    signal vram2cpu_Fifo_Dout        : std_logic_vector(31 downto 0);
    signal vram2cpu_Fifo_Rd          : std_logic;
    signal vram2cpu_Fifo_Empty       : std_logic;
+   signal vram2cpu_Fifo_EmptyDma    : std_logic;   -- same value as vram2cpu_Fifo_Empty, own flip-flop
    signal vram2cpu_Fifo_ready       : std_logic;
 
    signal line_requestFifo          : std_logic;
@@ -506,7 +507,13 @@ begin
    export_gpus <= unsigned(GPUSTAT);
 -- synthesis translate_on
 
-   gpu_dmaRequest <= GPUSTAT_DMADataRequest;
+   -- gpu_dmaRequest is GPUSTAT_DMADataRequest, built from the FIFO's duplicate Empty flip-flop: the
+   -- clk1x DMA has only one clk2x period from it (it changes on any clk2x edge), and the original
+   -- Empty drives the GPU's own logic far from the DMA. Same value as GPUSTAT_DMADataRequest.
+   gpu_dmaRequest <= '0' when (GPUSTAT_DMADirection = "00") else
+                     GPUSTAT_ReadyRecDMA when (GPUSTAT_DMADirection = "01") else
+                     GPUSTAT_ReadyRecDMA when (GPUSTAT_DMADirection = "10") else
+                     not vram2cpu_Fifo_EmptyDma;
 
    GPUSTAT(3 downto 0)     <= GPUSTAT_TextPageX;
    GPUSTAT(4)              <= GPUSTAT_TextPageY;
@@ -528,7 +535,7 @@ begin
    GPUSTAT(23)             <= GPUSTAT_DisplayDisable;
    GPUSTAT(24)             <= GPUSTAT_IRQRequest;
    GPUSTAT(25)             <= GPUSTAT_DMADataRequest;
-   GPUSTAT(26)             <= GPUSTAT_ReadyRecCmd and ((not gpu_dmaRequest) or (not DMA_GPU_waiting));
+   GPUSTAT(26)             <= GPUSTAT_ReadyRecCmd and ((not GPUSTAT_DMADataRequest) or (not DMA_GPU_waiting)); -- = gpu_dmaRequest
    GPUSTAT(27)             <= GPUSTAT_ReadySendVRAM;
    GPUSTAT(28)             <= GPUSTAT_ReadyRecDMA;
    GPUSTAT(30 downto 29)   <= GPUSTAT_DMADirection;
@@ -1178,6 +1185,7 @@ begin
       Fifo_Dout            => vram2cpu_Fifo_Dout,
       Fifo_Rd              => vram2cpu_Fifo_Rd,
       Fifo_Empty           => vram2cpu_Fifo_Empty,
+      Fifo_EmptyDma        => vram2cpu_Fifo_EmptyDma,
       Fifo_ready           => vram2cpu_Fifo_ready
    );
 

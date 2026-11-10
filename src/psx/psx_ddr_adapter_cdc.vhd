@@ -11,6 +11,8 @@ library mem;
 entity psx_ddr_adapter_cdc is
 port (
     rstn_i                      : in  std_logic;
+    -- PSX reset (any clock domain): ends the PSX side's current request (see psx_rst below)
+    psx_reset_i                 : in  std_logic := '0';
     -- psx side
     psx_clk_i                   : in  std_logic;
     psx_busy_o                  : out std_logic := '0';
@@ -31,7 +33,11 @@ port (
     ddr_byte_enable_o           : out std_logic_vector(15 downto 0);
     ddr_wr_data_o               : out std_logic_vector(127 downto 0);
     ddr_rd_data_i               : in  std_logic_vector(127 downto 0);
-    ddr_rd_data_valid_i         : in  std_logic
+    ddr_rd_data_valid_i         : in  std_logic;
+    -- debug, read by the AE350 (apb_psx_control DDRDBG0/1) without synchronization: only
+    -- meaningful while the adapter stands still (a hang)
+    dbg_state_o                 : out std_logic_vector(31 downto 0);
+    dbg_count_o                 : out std_logic_vector(31 downto 0)
 );
 end entity;
 
@@ -74,6 +80,29 @@ architecture arch of psx_ddr_adapter_cdc is
     signal burst_count_cmds_out     : unsigned(7 downto 0) := x"00";
     signal burst_count_reads_in     : unsigned(7 downto 0) := x"00";
     signal read_wait                : std_logic := '0';
+    -- reads issued whose data has not been popped from the read FIFO yet, all in the psx domain.
+    -- At most RD_MAX_OUTSTANDING, so the 16 entry read FIFO cannot overflow when the controller
+    -- returns delayed read data in a clump. (This replaced a check of the FIFO's almost-full flag,
+    -- which counts only data that has arrived and lives in the ddr clock domain: used here without a
+    -- synchronizer it could set read_wait without sending the command, and the adapter hung.)
+    constant RD_MAX_OUTSTANDING     : integer := 8;
+    signal rd_outstanding           : unsigned(4 downto 0) := (others => '0');
+    signal rd_out_eff               : unsigned(4 downto 0);   -- including this cycle's pulse / pop
+    signal rd_room                  : std_logic;
+    signal rd_pop                   : std_logic;   -- a read FIFO entry is popped this cycle
+
+    -- PSX reset. The adapter (and the DDR side) are otherwise only reset by ddr_init_done, so a
+    -- stuck adapter could only be cleared with RESETN. A PSX reset ends the current request on the
+    -- PSX side but keeps the books on what is still in flight: a read command whose complete has
+    -- not come back (cmd_inflight) and read data not yet popped (rd_outstanding). Late data is
+    -- dropped in IDLE, and BUSY stays high until both are clear, so the next request cannot be
+    -- given stale data or a stale complete. A timeout clears them if something was really lost.
+    signal psx_rst_sync             : std_logic_vector(1 downto 0) := (others => '0');
+    signal psx_rst                  : std_logic;
+    signal cmd_inflight             : std_logic := '0';
+    signal drain_timer              : unsigned(15 downto 0) := (others => '0');
+    signal drained_now              : std_logic;
+    signal drained                  : std_logic := '1';   -- drained_now, registered
 
     signal read_fifo_rden           : std_logic := '0';
     signal read_fifo_alfull         : std_logic;
@@ -99,6 +128,9 @@ architecture arch of psx_ddr_adapter_cdc is
     signal ddr_cmd_complete         : std_logic := '0'; -- cdc to psx domain
     signal ddr_rd_en_latched        : std_logic := '0';
 
+    signal dbg_cmds_issued          : unsigned(15 downto 0) := (others => '0');  -- psx domain
+    signal dbg_words_in             : unsigned(15 downto 0) := (others => '0');  -- ddr domain
+
 begin
 
 -- for a read:
@@ -112,7 +144,55 @@ begin
 --  - assign the correct byte enable for upper or lower 8 bytes based on address bit 4
 --  - and set the corresponding side of the write data
 
-psx_busy_o <= '0' when ((psx_adapter_state = IDLE) and (wfifo_alfull = '0')) else '1';
+psx_busy_o <= '0' when ((psx_adapter_state = IDLE) and (wfifo_alfull = '0') and (drained = '1')) else '1';
+
+psx_rst <= psx_rst_sync(1);
+-- nothing left from an earlier request (always true in IDLE unless a PSX reset ended a burst).
+-- Registered: psx_busy_o goes straight into the GPU's VRAM request logic, and through rd_out_eff this
+-- reached back to the read FIFO's Empty flag (a 17 ns path). The register costs nothing in normal
+-- operation: READ_FLUSH leaves on the same conditions, so drained is 1 when IDLE is entered.
+drained_now <= '1' when (cmd_inflight = '0' and rd_out_eff = 0 and read_fifo_empty = '1' and
+                         psx_rst = '0' and psx_rst_sync(0) = '0') else '0';
+
+-- count real pops only: the FIFO ignores RdEn while Empty, and the drain loops (READ_FLUSH, IDLE)
+-- ask again in the cycle before Empty catches up with the previous pop
+rd_pop     <= read_fifo_rden and not read_fifo_empty;
+rd_out_eff <= rd_outstanding + ("0000" & psx_rd_en) - ("0000" & rd_pop);
+rd_room    <= '1' when (rd_out_eff < RD_MAX_OUTSTANDING) else '0';
+
+-- debug
+dbg_state_o(1 downto 0)   <= "00" when psx_adapter_state = IDLE else
+                             "01" when psx_adapter_state = READ_DRAIN else
+                             "10" when psx_adapter_state = READ else "11";
+dbg_state_o(2)            <= '1' when ddr_adapter_state = READ else '0';
+dbg_state_o(3)            <= read_wait;
+dbg_state_o(4)            <= read_fifo_empty;
+dbg_state_o(5)            <= rd_room;
+dbg_state_o(6)            <= wfifo_empty;
+dbg_state_o(7)            <= hold_valid;
+dbg_state_o(8)            <= skid_valid;
+dbg_state_o(9)            <= ddr_rd_en_latched;
+dbg_state_o(10)           <= ddr_wr_en_o;
+dbg_state_o(11)           <= ddr_rd_en_o;
+dbg_state_o(12)           <= ddr_busy_i;
+dbg_state_o(13)           <= wfifo_full;
+dbg_state_o(15 downto 14) <= std_logic_vector(to_unsigned(drain_wait, 2));
+dbg_state_o(23 downto 16) <= std_logic_vector(burst_count_reads_in);
+dbg_state_o(31 downto 24) <= std_logic_vector(burst_count_cmds_out);
+dbg_count_o(15 downto 0)  <= std_logic_vector(dbg_cmds_issued);
+dbg_count_o(31 downto 16) <= std_logic_vector(dbg_words_in);
+
+process (psx_clk_i) begin
+    if rising_edge(psx_clk_i) then
+        if (psx_rd_en = '1') then dbg_cmds_issued <= dbg_cmds_issued + 1; end if;
+    end if;
+end process;
+
+process (ddr_clk_i) begin
+    if rising_edge(ddr_clk_i) then
+        if (ddr_rd_data_valid_i = '1') then dbg_words_in <= dbg_words_in + 1; end if;
+    end if;
+end process;
 
 process (psx_clk_i, rstn_i) begin
     if(rstn_i = '0') then
@@ -128,6 +208,11 @@ process (psx_clk_i, rstn_i) begin
         read_fifo_rden <= '0';
         burst_count_cmds_out <= (others => '0');
         burst_count_reads_in <= (others => '0');
+        rd_outstanding <= (others => '0');
+        cmd_inflight <= '0';
+        drain_timer <= (others => '0');
+        drained <= '1';
+        psx_rst_sync <= (others => '0');
         hold_addr   <= (others => '0');
         hold_valid  <= '0';
         hold_data   <= (others => '0');
@@ -141,6 +226,18 @@ process (psx_clk_i, rstn_i) begin
     else
         if (rising_edge(psx_clk_i)) then
 
+            rd_outstanding <= rd_out_eff;
+
+            psx_rst_sync <= psx_rst_sync(0) & psx_reset_i;
+            drained      <= drained_now;
+
+            if (psx_cmd_complete = '1') then
+                cmd_inflight <= '0';
+            end if;
+            if (psx_rd_en = '1') then
+                cmd_inflight <= '1';
+            end if;
+
             psx_rd_data_valid_o <= '0';
             read_fifo_rden <= '0';
             --psx_wr_en <= '0';
@@ -149,6 +246,21 @@ process (psx_clk_i, rstn_i) begin
             wfifo_wr <= '0';
             case (psx_adapter_state) is
                 when IDLE =>
+                    -- read data that arrives after a PSX reset ended its burst: drop it
+                    if (read_fifo_empty = '0') then
+                        read_fifo_rden <= '1';
+                    end if;
+                    if (cmd_inflight = '1' or rd_out_eff /= 0) then
+                        drain_timer <= drain_timer + 1;
+                        if (drain_timer = x"FFFF") then
+                            -- about 1 ms: whatever is missing is not coming any more
+                            cmd_inflight   <= '0';
+                            rd_outstanding <= (others => '0');
+                        end if;
+                    else
+                        drain_timer <= (others => '0');
+                    end if;
+
                     if (psx_wr_en_i = '1' and psx_busy_o = '0') then
                         if(hold_valid = '1' and psx_addr_i(31 downto 4) = hold_addr) then
                             -- new write data is going to the same block as the the most recent write
@@ -250,7 +362,7 @@ process (psx_clk_i, rstn_i) begin
                             burst_count_cmds_out <= burst_count_cmds_out - 1;
                             if (burst_count_cmds_out > 1) then
                                 psx_addr <= std_logic_vector(unsigned(psx_addr) + 16);
-                                if (read_fifo_alfull = '0') then
+                                if (rd_room = '1') then
                                     -- only issue read commands if we have room to save them!
                                     psx_rd_en <= '1';
                                     read_wait <= '1';
@@ -269,7 +381,7 @@ process (psx_clk_i, rstn_i) begin
                         -- We could have been stalled on the FIFO full, see if we need
                         -- to issue a command now...
                         if (burst_count_cmds_out > 0) then
-                            if (read_fifo_alfull = '0') then
+                            if (rd_room = '1') then
                                 psx_rd_en <= '1';
                                 read_wait <= '1';
                             else
@@ -308,12 +420,28 @@ process (psx_clk_i, rstn_i) begin
                         psx_adapter_state <= READ_FLUSH;
                     end if;
                 when READ_FLUSH =>
+                    -- drop the unused half of the last word, and wait for every issued read: data
+                    -- arriving after the burst would otherwise be taken by the next one
                     if (read_fifo_empty = '0') then
                         read_fifo_rden <= '1';
-                    else
+                    elsif (rd_out_eff = 0) then
                         psx_adapter_state <= IDLE;
                     end if;
             end case;
+
+            -- PSX reset: end the PSX side's request. Writes already taken (hold register, write
+            -- FIFO) still go out; in-flight reads are accounted for by cmd_inflight / rd_outstanding.
+            if (psx_rst = '1') then
+                psx_adapter_state    <= IDLE;
+                read_wait            <= '0';
+                psx_rd_en            <= '0';
+                psx_rd_data_valid_o  <= '0';
+                burst_count_cmds_out <= (others => '0');
+                burst_count_reads_in <= (others => '0');
+                first_read_is_odd    <= '0';
+                next_fifo_pop_is_odd <= '0';
+                drain_wait           <= 0;
+            end if;
         end if;
     end if;
 end process;

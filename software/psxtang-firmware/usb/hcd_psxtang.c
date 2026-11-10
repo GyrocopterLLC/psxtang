@@ -79,6 +79,8 @@ typedef struct {
   bool     cur_discard;     // its transfer was aborted or closed: drop the result
   uint8_t  cur_len;         // bytes sent by the current SETUP / OUT transaction
   uint8_t  rr;              // round robin start for the next transaction
+  uint32_t cur_start_ms;    // when the current transaction was started
+  uint32_t lost;            // transactions whose start the controller dropped (see port_service)
 
   uint16_t status;          // as reported by the emulated hub
   uint16_t change;
@@ -338,6 +340,7 @@ static void transaction_start_next(uint8_t p) {
     if (!usb_host_start(pt->usb, ep->daddr, ep->ep_num, token, data1, len)) return;
 
     pt->cur = i;
+    pt->cur_start_ms = millis();
     pt->cur_discard = false;
     pt->cur_len = len;
     pt->rr = (uint8_t) ((i + 1) % HCD_EP_MAX);
@@ -345,16 +348,41 @@ static void transaction_start_next(uint8_t p) {
   }
 }
 
+// A transaction takes at most a frame. Longer without DONE, with the engine idle and nothing
+// queued, means the controller never took the start: src/usb_host_wb.sv ignores an XFER write
+// while it is sending the SOF / keep-alive, which can begin between the busy check and the write
+// in usb_host_start(). Without this the port waited for that DONE forever (no reports, no
+// attach / detach). The window is wider while the PSX keeps DDR3 busy (CD loading), because the
+// AE350 then runs slower from DDR3.
+#define XFER_LOST_MS 5
+
 // finish the transaction on the bus if it is done, then start the next one
 static void port_service(uint8_t p) {
   hcd_port_t* pt = &_hcd.port[p];
   if (pt->cur >= 0) {
     uint32_t result;
-    if (!usb_host_poll_done(pt->usb, &result)) return;
-    transaction_done(pt, result);
+    if (usb_host_poll_done(pt->usb, &result)) {
+      transaction_done(pt, result);
+    } else {
+      if ((millis() - pt->cur_start_ms) < XFER_LOST_MS) return;
+      if (usb_host_busy(pt->usb)) return;
+      // DONE is raised on the same clock edge as the engine goes idle: look once more
+      if (usb_host_poll_done(pt->usb, &result)) {
+        transaction_done(pt, result);
+      } else {
+        // the start was dropped: the endpoint is still pending, start it again
+        pt->lost++;
+        pt->cur = -1;
+        pt->cur_discard = false;
+      }
+    }
   }
   if (pt->resetting || !(pt->status & PORT_STAT_ENABLE)) return;
   transaction_start_next(p);
+}
+
+uint32_t hcd_psxtang_lost_starts(uint8_t p) {
+  return (p < HCD_NPORTS) ? _hcd.port[p].lost : 0;
 }
 
 static void port_isr(uint8_t p) {
