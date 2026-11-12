@@ -1,5 +1,7 @@
-// usb_host_wb on an empty port: the 15k pull-downs of the board on both D+ and D-, nothing
-// attached, see test_usb_unplug.py.
+// usb_host_wb on a port with the board's 15k pull-downs on D+ and D-, and a device that can be
+// plugged in (1.5k pull-up on D+ for full speed, on D- for low speed) or drive SE0 itself (an
+// EOP), see test_usb_unplug.py. Strengths: our drivers strong, device pull-up pull, board
+// pull-down weak. Inputs left undriven count as 0.
 `timescale 1ns/1ps
 module usb_unplug_tb (
     input  wire        wb_clk_i,
@@ -14,11 +16,22 @@ module usb_unplug_tb (
     output wire [31:0] wb_dat_o,
     output wire        irq_o,
     input  wire        usb_clk_i,
-    input  wire        usb_rst_i
+    input  wire        usb_rst_i,
+    input  wire        dev_fs,          // full speed device attached
+    input  wire        dev_ls,          // low speed device attached
+    input  wire        dev_se0          // the device drives SE0
 );
     wire dp, dn;
-    pulldown (dp);
-    pulldown (dn);
+    wire fs  = (dev_fs === 1'b1);
+    wire ls  = (dev_ls === 1'b1);
+    wire se0 = (dev_se0 === 1'b1);
+
+    assign (highz1, weak0) dp = 1'b0;
+    assign (highz1, weak0) dn = 1'b0;
+    assign (pull1, highz0) dp = fs;
+    assign (pull1, highz0) dn = ls;
+    assign (highz1, strong0) dp = se0 ? 1'b0 : 1'b1;
+    assign (highz1, strong0) dn = se0 ? 1'b0 : 1'b1;
 
     usb_host_wb #(.USB_CLK_MHZ(48)) dut (
         .wb_clk_i(wb_clk_i), .wb_rst_i(wb_rst_i), .wb_cyc_i(wb_cyc_i), .wb_stb_i(wb_stb_i),

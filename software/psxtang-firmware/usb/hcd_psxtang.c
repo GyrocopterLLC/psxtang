@@ -92,6 +92,7 @@ typedef struct {
   usb_host_line_t line_last;
   uint32_t line_since_ms;
   uint8_t  se0_samples;
+  bool     conndet;         // the controller detects connect / disconnect itself (STATUS[31])
 
   // port_monitor() counts for the console (usbhost)
   uint32_t mon_busy;        // skipped: a transaction was on the bus
@@ -418,16 +419,18 @@ void hcd_psxtang_port_report(uint8_t p) {
   uint32_t const unsteady_busy = pt->mon_unsteady_busy;
   unsigned const win_reads = pt->win_reads;
   hcd_unlock();
-  printf("port %u: %s%s%s, line %s%s, engine %s\n", p + 1,
+  printf("port %u: %s%s%s, line %s%s, engine %s, %s\n", p + 1,
          (status & PORT_STAT_CONNECTION) ? "connected" : "empty",
          (status & PORT_STAT_LOW_SPEED) ? " (low speed)" : "",
          (status & PORT_STAT_ENABLE) ? ", enabled" : "",
          names[(steady ? line : (raw & USB_STATUS_LINESTATE_MASK)) & 3u],
          steady ? "" : " (not steady)",
-         (raw & USB_STATUS_BUSY) ? "busy" : "idle");
+         (raw & USB_STATUS_BUSY) ? "busy" : "idle",
+         pt->conndet ? ((raw & USB_STATUS_CONN) ? "detector: attached" : "detector: nothing attached")
+                     : "no connect detector (line sampling)");
   printf("  change %04x, hub status request %s, transaction %d, line unchanged %u ms (%u samples)\n",
          change, status_ep >= 0 ? "waiting" : "not armed", cur, (unsigned) se0_ms, se0_samples);
-  printf("  monitor: %u samples, %u skipped busy, %u not steady (%u with the engine busy), %u detaches, %u reads per sample\n",
+  printf("  monitor: %u samples, %u skipped busy, %u not steady (%u with the engine busy), %u detaches, %u idle reads per sample\n",
          (unsigned) samples_n, (unsigned) busy_n, (unsigned) unsteady_n, (unsigned) unsteady_busy, (unsigned) detaches, win_reads);
 }
 
@@ -450,33 +453,51 @@ void usb2_irq_handler(void) {
 // Physical port state, reported through the emulated hub
 //--------------------------------------------------------------------+
 
-// Read the line as a level: the state on at least 3/4 of the reads over LINE_WINDOW_US. EOPs
-// and low speed keep-alives are SE0 for about 1.3 us (a third of the window at most), and a
-// packet toggles J/K, so neither passes for a level. The 1 ms poll can sit at a fixed phase to
-// the 1 ms frame (both clocks come from the board oscillator), so a single read could land on
-// the same EOP over and over and look like a detach. Requiring every read to agree was too
-// strict on hardware: an empty port (only the 15k pull-downs) almost never passed at the poll,
-// so unplugs were missed. Returns false when no state held the majority; that sample is not
-// counted.
-#define LINE_WINDOW_US 4
+// Read the line as a level: the state on at least 3/4 of the reads taken while the engine is
+// idle, over at least LINE_WINDOW_US. EOPs and low speed keep-alives are SE0 for about 1.3 us,
+// and a packet toggles J/K, so neither passes for a level.
+//
+// Reads with the engine busy are left out: the line then shows the SOF, keep-alive or
+// transaction we are sending, not the device. That matters because the poll is phase locked to
+// the frame: SOF is switched on from the poll (end of a port reset), so the frame timer starts
+// there, and the tick and the USB clock come from the same oscillator and drift apart only over
+// seconds. Every SOF / keep-alive then falls in or next to the sample window, and its J/K could
+// outvote the SE0 of an empty port (full speed unplugs were missed or took seconds).
+//
+// Requiring every read to agree was too strict on hardware (an empty port, held only by the 15k
+// pull-downs, almost never passed). Returns false when there were too few idle reads or no
+// state held the majority; that sample is not counted.
+#define LINE_WINDOW_US      4
+#define LINE_MAX_US         30      // a SOF or keep-alive takes a few us
+#define LINE_MIN_READS      4       // idle reads needed for a sample
 
 static bool port_line_level(hcd_port_t* pt, usb_host_line_t* line) {
+  uint64_t const us = CPUFREQ / 1000000u;
   uint64_t const start = rdmcycle();
-  uint64_t const span = (uint64_t) (CPUFREQ / 1000000u) * LINE_WINDOW_US;
   uint16_t count[4] = { 0, 0, 0, 0 };
-  uint16_t n = 0, busy = 0;
-  do {
+  uint16_t n = 0;
+  bool busy = false;
+  for (;;) {
     uint32_t const st = pt->usb->STATUS;
-    count[st & USB_STATUS_LINESTATE_MASK]++;
-    if (st & USB_STATUS_BUSY) busy++;
-    n++;
-  } while ((rdmcycle() - start) < span);
+    if (st & USB_STATUS_BUSY) {
+      busy = true;
+    } else {
+      count[st & USB_STATUS_LINESTATE_MASK]++;
+      n++;
+    }
+    uint64_t const t = rdmcycle() - start;
+    if ((t >= us * LINE_WINDOW_US && n >= LINE_MIN_READS) || t >= us * LINE_MAX_US) break;
+  }
+  pt->win_reads = n;
+  if (n < LINE_MIN_READS) {
+    pt->mon_unsteady_busy++;
+    return false;
+  }
 
   unsigned best = 0;
   for (unsigned i = 1; i < 4; i++) {
     if (count[i] > count[best]) best = i;
   }
-  pt->win_reads = n;
   if ((uint32_t) count[best] * 4u < (uint32_t) n * 3u) {
     if (busy) pt->mon_unsteady_busy++;
     return false;
@@ -497,6 +518,53 @@ static void port_disable(hcd_port_t* pt) {
   if (pt->cur >= 0) pt->cur_discard = true;
 }
 
+static void port_attach(hcd_port_t* pt, bool ls) {
+  usb_host_set_low_speed(pt->usb, ls);
+  pt->status |= PORT_STAT_CONNECTION;
+  if (ls) {
+    pt->status |= PORT_STAT_LOW_SPEED;
+  } else {
+    pt->status &= (uint16_t) ~PORT_STAT_LOW_SPEED;
+  }
+  pt->change |= PORT_CHG_CONNECTION;
+}
+
+static void port_detach(hcd_port_t* pt) {
+  port_disable(pt);
+  pt->detaches++;
+  pt->status &= (uint16_t) ~(PORT_STAT_CONNECTION | PORT_STAT_LOW_SPEED);
+  pt->change |= PORT_CHG_CONNECTION;
+}
+
+// Controllers with the connect detector (src/usb_host_wb.sv, USB 2.0 TDDIS / TDCNN timing in
+// hardware): STATUS[3] says whether a device is attached, IRQ[1] that it changed since the last
+// look, which also catches an unplug and replug between two polls. Attach is still debounced
+// here; a detach is taken at once.
+static void port_monitor_conndet(hcd_port_t* pt, uint32_t now) {
+  uint32_t const st = pt->usb->STATUS;
+  bool const conn = (st & USB_STATUS_CONN) != 0;
+  bool changed = false;
+  if (pt->usb->IRQ & USB_IRQ_CONN) {
+    pt->usb->IRQ = USB_IRQ_CONN;
+    changed = true;
+  }
+  pt->mon_samples++;
+
+  if (!(pt->status & PORT_STAT_CONNECTION)) {
+    if (!conn || changed) {
+      pt->line_since_ms = now;            // debounce the attach from here
+      return;
+    }
+    if ((now - pt->line_since_ms) >= ATTACH_DEBOUNCE_MS) port_attach(pt, (st & USB_STATUS_CONN_LS) != 0);
+    return;
+  }
+
+  if (!conn || changed) {
+    port_detach(pt);
+    pt->line_since_ms = now;
+  }
+}
+
 static void port_monitor(uint8_t p) {
   hcd_port_t* pt = &_hcd.port[p];
   uint32_t const now = millis();
@@ -512,6 +580,11 @@ static void port_monitor(uint8_t p) {
     }
     pt->change |= PORT_CHG_RESET;
     port_line_track_reset(pt);    // our own SE0 must not count towards a detach
+    return;
+  }
+
+  if (pt->conndet) {
+    port_monitor_conndet(pt, now);
     return;
   }
 
@@ -536,15 +609,7 @@ static void port_monitor(uint8_t p) {
   if (!(pt->status & PORT_STAT_CONNECTION)) {
     bool const idle_j = (line == USB_HOST_LINE_FS || line == USB_HOST_LINE_LS);
     if (idle_j && (now - pt->line_since_ms) >= ATTACH_DEBOUNCE_MS) {
-      bool const ls = (line == USB_HOST_LINE_LS);
-      usb_host_set_low_speed(pt->usb, ls);
-      pt->status |= PORT_STAT_CONNECTION;
-      if (ls) {
-        pt->status |= PORT_STAT_LOW_SPEED;
-      } else {
-        pt->status &= (uint16_t) ~PORT_STAT_LOW_SPEED;
-      }
-      pt->change |= PORT_CHG_CONNECTION;
+      port_attach(pt, line == USB_HOST_LINE_LS);
     }
     return;
   }
@@ -554,10 +619,7 @@ static void port_monitor(uint8_t p) {
   if (line == USB_HOST_LINE_SE0) {
     if (pt->se0_samples < 255) pt->se0_samples++;
     if ((now - pt->line_since_ms) >= DETACH_DEBOUNCE_MS && pt->se0_samples >= DETACH_MIN_SAMPLES) {
-      port_disable(pt);
-      pt->detaches++;
-      pt->status &= (uint16_t) ~(PORT_STAT_CONNECTION | PORT_STAT_LOW_SPEED);
-      pt->change |= PORT_CHG_CONNECTION;
+      port_detach(pt);
     }
   }
 }
@@ -751,6 +813,8 @@ bool hcd_init(uint8_t rhport, const tusb_rhport_init_t* rh_init) {
     pt->status = PORT_STAT_POWER;
     usb_host_init(pt->usb);
     pt->usb->CTRL |= USB_CTRL_DONE_IRQEN;
+    pt->conndet = (pt->usb->STATUS & USB_STATUS_HAS_CONNDET) != 0;
+    if (pt->conndet) pt->usb->IRQ = USB_IRQ_CONN;     // decide from the live state
     port_line_track_reset(pt);
   }
   return true;

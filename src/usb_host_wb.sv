@@ -15,9 +15,14 @@
 //  0x00 CTRL     rw  [0] enable PHY  [1] low speed  [2] SOF / keep-alive enable  [3] drive bus
 //                    reset (SE0, firmware times it)  [4] IRQ enable for DONE
 //                    [5] flush TX FIFO (write 1, self clearing)  [6] flush RX FIFO (same)
+//                    [7] IRQ enable for CONN
 //  0x04 STATUS   ro  [1:0] line state {D-, D+} (J = 01 full speed, 10 low speed; 00 = SE0 /
-//                    nothing attached)  [2] transaction busy  [26:16] current frame number
+//                    nothing attached)  [2] transaction busy  [3] device connected (see below)
+//                    [4] it is low speed (D- pulled up)  [26:16] current frame number
+//                    [31] 1: this controller has the connect detector
 //  0x08 IRQ      rw1c [0] DONE: a transaction finished (RESULT is valid)
+//                    [1] CONN: STATUS[3] changed (also set by a disconnect and reconnect that
+//                    happened between two reads)
 //  0x0C XFER     rw  writing starts a transaction (ignored while another one is queued or on
 //                    the bus; taken during a SOF / keep-alive and started after it):
 //                    [6:0] device address  [10:7] endpoint  [13:12] type 0 SETUP, 1 OUT, 2 IN
@@ -29,6 +34,11 @@
 //  0x14 TXDATA   wo  [7:0] push a byte into the TX FIFO (64 bytes)
 //  0x18 RXDATA   ro  [7:0] next IN payload byte, popped by the read  [8] byte was valid
 //  0x1C FIFOS    ro  [6:0] TX FIFO count  [22:16] RX FIFO count
+//
+// Connect detection (USB 2.0 7.1.7.3): with the bus not driven by us, SE0 held for 2.5 us
+// (TDDIS) is a disconnect, and D+ or D- held high for 2.5 us (TDCNN) a connect. EOPs (at most
+// 1.3 us at low speed) and our own SOF, keep-alive, bus reset and packets do not count. It runs
+// all the time, so firmware no longer has to sample the line between transactions.
 //
 // The RX FIFO is cleared when an IN transaction starts. IN data is ACKed whatever its DATA0/1
 // PID (the host must); checking the data toggle is up to firmware.
@@ -111,7 +121,7 @@ module usb_host_wb #(
     // Registers
     //-------------------------------------------------------------------------
     logic        ctrl_enable = 1'b0, ctrl_low_speed = 1'b0, ctrl_sof_en = 1'b0;
-    logic        ctrl_bus_reset = 1'b0, ctrl_irq_en = 1'b0;
+    logic        ctrl_bus_reset = 1'b0, ctrl_irq_en = 1'b0, ctrl_conn_irq_en = 1'b0;
     logic        irq_done = 1'b0;
     logic [22:0] xfer_q = '0;
     logic [22:0] result_q = '0;
@@ -184,6 +194,8 @@ module usb_host_wb #(
     logic [7:0] utmi_data_in;
     logic       utmi_txready, utmi_rxvalid, utmi_rxactive, utmi_rxerror;
     logic [1:0] utmi_linestate;
+    logic [1:0] line_rx;            // the bus as received, also while we drive it
+    logic       tx_active;
     logic       keepalive = 1'b0;
 
     usb_fs_phy #(.CLK_FREQ(USB_CLK_MHZ)) u_phy (
@@ -203,9 +215,52 @@ module usb_host_wb #(
         .utmi_rxactive_o    (utmi_rxactive),
         .utmi_rxerror_o     (utmi_rxerror),
         .utmi_linestate_o   (utmi_linestate),
+        .usb_line_rx_o      (line_rx),
+        .usb_tx_active_o    (tx_active),
         .usb_dp_io          (usb_dp_io),
         .usb_dn_io          (usb_dn_io)
     );
+
+    //-------------------------------------------------------------------------
+    // Connect / disconnect detection
+    //-------------------------------------------------------------------------
+    localparam int TDET_CYCLES = USB_CLK_MHZ * 5 / 2;   // 2.5 us
+    logic [$clog2(TDET_CYCLES + 1)-1:0] det_cnt = '0;
+    logic [1:0] det_line = 2'b00;   // the line state being timed
+    logic       conn = 1'b0, conn_ls = 1'b0, conn_chg = 1'b0;
+    logic       conn_chg_clr;       // IRQ write, register block
+    logic       det_held, det_disc, det_conn;
+
+    // det_line has been on the released bus for 2.5 us
+    assign det_held = !tx_active && line_rx == det_line && det_cnt == TDET_CYCLES[$bits(det_cnt)-1:0];
+    assign det_disc = det_held && det_line == 2'b00 && conn;
+    assign det_conn = det_held && (det_line == 2'b01 || det_line == 2'b10) && !conn;
+
+    always_ff @(posedge usb_clk_i) begin
+        if (tx_active || line_rx != det_line) begin
+            // our own drive, or the line moved: time it again from here
+            det_line <= line_rx;
+            det_cnt  <= '0;
+        end else if (!det_held) begin
+            det_cnt <= det_cnt + 1'b1;
+        end
+        if (det_disc) begin
+            conn <= 1'b0;
+        end else if (det_conn) begin
+            conn    <= 1'b1;
+            conn_ls <= det_line[1];
+        end
+        // a change wins over a clear in the same cycle
+        if (det_disc || det_conn)
+            conn_chg <= 1'b1;
+        else if (conn_chg_clr)
+            conn_chg <= 1'b0;
+        if (usb_rst_i) begin
+            det_cnt  <= '0;
+            conn     <= 1'b0;
+            conn_chg <= 1'b0;
+        end
+    end
 
     //-------------------------------------------------------------------------
     // CRCs (LSB first, as sent on the wire)
@@ -330,9 +385,9 @@ module usb_host_wb #(
     logic [31:0] reg_rdata;
     always_comb begin
         case (cmd_reg)
-            3'd0: reg_rdata = {25'd0, 2'b00, ctrl_irq_en, ctrl_bus_reset, ctrl_sof_en, ctrl_low_speed, ctrl_enable};
-            3'd1: reg_rdata = {5'd0, frame_num, 13'd0, (state != S_IDLE) || start_req, utmi_linestate};
-            3'd2: reg_rdata = {31'd0, irq_done};
+            3'd0: reg_rdata = {24'd0, ctrl_conn_irq_en, 2'b00, ctrl_irq_en, ctrl_bus_reset, ctrl_sof_en, ctrl_low_speed, ctrl_enable};
+            3'd1: reg_rdata = {1'b1, 4'd0, frame_num, 11'd0, conn_ls, conn, (state != S_IDLE) || start_req, utmi_linestate};
+            3'd2: reg_rdata = {30'd0, conn_chg, irq_done};
             3'd3: reg_rdata = {9'd0, xfer_q};
             3'd4: reg_rdata = {9'd0, result_q};
             3'd6: reg_rdata = {23'd0, rx_count != 0, rx_mem[rx_rptr[5:0]]};
@@ -349,6 +404,7 @@ module usb_host_wb #(
         tx_pop    <= 1'b0;
         rx_push   <= 1'b0;
         sof_clear <= 1'b0;
+        conn_chg_clr <= 1'b0;
         rxactive_q <= utmi_rxactive;
 
         //--------------------------------------------------------------
@@ -365,10 +421,14 @@ module usb_host_wb #(
                         ctrl_sof_en    <= cmd_wdata[2];
                         ctrl_bus_reset <= cmd_wdata[3];
                         ctrl_irq_en    <= cmd_wdata[4];
+                        ctrl_conn_irq_en <= cmd_wdata[7];
                         tx_flush       <= cmd_wdata[5];
                         rx_flush       <= cmd_wdata[6];
                     end
-                    3'd2: if (cmd_wdata[0]) irq_done <= 1'b0;
+                    3'd2: begin
+                        if (cmd_wdata[0]) irq_done <= 1'b0;
+                        if (cmd_wdata[1]) conn_chg_clr <= 1'b1;
+                    end
                     3'd3: if ((state == S_IDLE || sof_busy) && !start_req) begin
                         xfer_q    <= cmd_wdata[22:0];
                         start_req <= 1'b1;
@@ -579,6 +639,7 @@ module usb_host_wb #(
             ctrl_enable  <= 1'b0;
             ctrl_sof_en  <= 1'b0;
             ctrl_bus_reset <= 1'b0;
+            ctrl_conn_irq_en <= 1'b0;
             irq_done     <= 1'b0;
         end
     end
@@ -588,7 +649,7 @@ module usb_host_wb #(
     //-------------------------------------------------------------------------
     logic [1:0] irq_sync = '0;
     always_ff @(posedge wb_clk_i)
-        irq_sync <= {irq_sync[0], irq_done & ctrl_irq_en};
+        irq_sync <= {irq_sync[0], (irq_done & ctrl_irq_en) | (conn_chg & ctrl_conn_irq_en)};
     assign irq_o = irq_sync[1];
 
 endmodule

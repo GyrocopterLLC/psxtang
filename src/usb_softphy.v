@@ -40,6 +40,10 @@ module usb_fs_phy #(
     ,output          utmi_rxactive_o
     ,output          utmi_rxerror_o
     ,output [  1:0]  utmi_linestate_o
+    // the received line {D-, D+} (synchronised pins) and whether we drive the bus, for the
+    // host's connect / disconnect detection (usb_host_wb.sv)
+    ,output [  1:0]  usb_line_rx_o
+    ,output          usb_tx_active_o
     // USB D+ / D-
     ,inout           usb_dp_io
     ,inout           usb_dn_io
@@ -92,12 +96,15 @@ u_usb_phy_rt
     ,.utmi_rxactive_o         (utmi_rxactive_o  )
     ,.utmi_rxerror_o          (utmi_rxerror_o   )
     ,.utmi_linestate_o        (utmi_linestate_o )
+    ,.usb_line_rx_o           (usb_line_rx_o    )
     ,.usb_tx_dp_o             (usb_pads_tx_dp_w )
     ,.usb_tx_dn_o             (usb_pads_tx_dn_w )
     ,.usb_tx_oen_o            (usb_pads_tx_oen_w)
     ,.usb_reset_detect_o      (                 )
     ,.usb_en_o                (                 )
 );
+
+assign usb_tx_active_o = ~usb_pads_tx_oen_w;
 
 endmodule
 
@@ -128,6 +135,7 @@ module usb_fs_phy_rt
     ,output          utmi_rxactive_o
     ,output          utmi_rxerror_o
     ,output [  1:0]  utmi_linestate_o
+    ,output [  1:0]  usb_line_rx_o
     ,output          usb_tx_dp_o
     ,output          usb_tx_dn_o
     ,output          usb_tx_oen_o
@@ -322,6 +330,7 @@ assign in_invalid_w = (rx_dp_q & rx_dn_q);
 
 // Line state matches tx outputs if drivers enabled
 assign utmi_linestate_o = usb_tx_oen_o ? {rx_dn_q, rx_dp_q} : {usb_tx_dn_o, usb_tx_dp_o};
+assign usb_line_rx_o    = {rx_dn_q, rx_dp_q};
 
 //-----------------------------------------------------------------
 // State Machine

@@ -156,16 +156,21 @@ typedef struct _USB_RegDef {
 #define USB_CTRL_DONE_IRQEN             (0x00000010UL)
 #define USB_CTRL_FLUSH_TXFIFO           (0x00000020UL)
 #define USB_CTRL_FLUSH_RXFIFO           (0x00000040UL)
+#define USB_CTRL_CONN_IRQEN             (0x00000080UL)
 
 #define USB_STATUS_LINESTATE_MASK       (0x00000003UL)
 #define USB_STATUS_LINESTATE_DN         (0x00000001UL)
 #define USB_STATUS_LINESTATE_DP         (0x00000002UL)
 #define USB_STATUS_BUSY                 (0x00000004UL)
+#define USB_STATUS_CONN                 (0x00000008UL)  // connect detector: device attached
+#define USB_STATUS_CONN_LS              (0x00000010UL)  // ... and it is low speed
+#define USB_STATUS_HAS_CONNDET          (0x80000000UL)  // the controller has the connect detector
 #define USB_STATUS_FRAMENUM_POS         (16UL)
 #define USB_STATUS_FRAMENUM_MASK        (0x000007FFUL)
 #define USB_STATUS_FRAMENUM             (USB_STATUS_FRAMENUM_MASK << USB_STATUS_FRAMENUM_POS)
 
 #define USB_IRQ_DONE                    (0x00000001UL)
+#define USB_IRQ_CONN                    (0x00000002UL)  // USB_STATUS_CONN changed
 
 #define USB_XFER_ADDR_POS               (0UL)
 #define USB_XFER_ADDR_MASK              (0x0000007FUL)
