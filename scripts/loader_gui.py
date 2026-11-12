@@ -4,7 +4,7 @@ import struct
 import sys
 import time
 from queue import Queue, Empty
-from threading import Thread
+from threading import Lock, Thread
 from typing import Tuple
 
 import numpy as np
@@ -73,6 +73,46 @@ def decode_serial_packet(buf: bytes) -> Tuple[bool, int, bytes, int]:
                     framestartpos + 4 + param_length,
                 )
     return (False, -1, b"", -1)
+
+
+CMD_CONSOLE = 0x05     # console bytes inside a frame (uart_link.sv)
+
+
+def split_link_stream(buf: bytes) -> Tuple[bytes, list, int]:
+    """
+    Split bytes from the shared loader / console UART (src/uart_link.sv).
+    Bytes outside frames, and the payload of 0x05 frames, are AE350 console output; other frames
+    are loader replies. returns (console bytes, [(cmd, params)], bytes consumed); an unfinished
+    frame at the end is left in the buffer.
+    """
+    console = bytearray()
+    packets = []
+    i = 0
+    n = len(buf)
+    while i < n:
+        if buf[i] != 0xAA:
+            j = buf.find(b"\xaa", i)
+            j = n if j < 0 else j
+            console += buf[i:j]
+            i = j
+            continue
+        if n - i < 4:
+            break                               # header not complete yet
+        param_length = struct.unpack(">H", buf[i + 1:i + 3])[0]
+        if param_length >= 2048:
+            console.append(buf[i])              # not a real frame start
+            i += 1
+            continue
+        if n - i < 4 + param_length:
+            break                               # frame not complete yet
+        cmd = buf[i + 3]
+        params = bytes(buf[i + 4:i + 4 + param_length])
+        if cmd == CMD_CONSOLE:
+            console += params
+        else:
+            packets.append((cmd, params))
+        i += 4 + param_length
+    return bytes(console), packets, i
 
 
 class TermEmulator:
@@ -218,6 +258,8 @@ class gui:
         self.listener_thread = None
 
         self.rx_buf = bytearray()
+        self.ser_lock = Lock()      # the loader thread and the terminal both write to self.ser
+        self.link_decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self.autoscroll_console = True
 
         self.temp_plot_data = np.zeros((2,101))
@@ -289,15 +331,19 @@ class gui:
         except SerialException as e:
             logger.error("Could not connect to comport. " + str(e))
 
+    def ser_write(self, data: bytes):
+        with self.ser_lock:
+            self.ser.write(data)
+
     def reset_cpu(self, hold_reset):
         params = b"\x00" if hold_reset else b"\x01"
         logger.debug("CPU reset asserted" if hold_reset else "CPU reset released")
-        self.ser.write(make_serial_packet(0x11, params))
+        self.ser_write(make_serial_packet(0x11, params))
 
     def enable_adc(self, enabled):
         params = b"\x01" if enabled else b"\x00"
         logger.debug("ADC enabled" if enabled else "ADC disabled")
-        self.ser.write(make_serial_packet(0x13, params))
+        self.ser_write(make_serial_packet(0x13, params))
 
     def create_loader_thread(self, target, label):
         # create loader thread and run it. Loads, reads and verifies share it so they never overlap on the port
@@ -324,7 +370,7 @@ class gui:
             chunk = min(MAX_READ_CHUNK, length - len(out))
             chunk = (chunk + MIN_CHUNK_SIZE - 1) // MIN_CHUNK_SIZE * MIN_CHUNK_SIZE
             chunk_addr = addr + len(out)
-            self.ser.write(make_serial_packet(0x14, struct.pack("<IH", chunk_addr, chunk)))
+            self.ser_write(make_serial_packet(0x14, struct.pack("<IH", chunk_addr, chunk)))
             # reply is ~10 bits per byte on the wire, plus up to 0.75 ms per word if the DDR times out
             wait = (chunk + 16) * 10 / baud + chunk / 16 * 0.001 + 1.0
             try:
@@ -437,7 +483,7 @@ class gui:
                     )  # bytes sent is the physical address
                     pkt_out = pkt_out + nxt_pkt
 
-                    self.ser.write(pkt_out)
+                    self.ser_write(pkt_out)
                     self.bytes_sent += len(nxt_pkt)
                     # time.sleep(0.1)
             logger.debug("Finished loading file")
@@ -476,17 +522,12 @@ class gui:
                             self.console_buffer + ":" + newbytes.hex(":").upper()
                         )
                     self.rx_buf.extend(newbytes)
-                    # one read can hold several packets (memory replies interleave with ADC data)
-                    while True:
-                        pktrx, cmd, params, newpos = decode_serial_packet(
-                            bytes(self.rx_buf)
-                        )
-                        if newpos > 0:
-                            self.rx_buf = self.rx_buf[newpos:]
-                        if not pktrx:
-                            if newpos > 0:
-                                continue  # skipped a false frame start, try again
-                            break
+                    # the AE350 console shares this port: its text goes to the terminal pane
+                    console, packets, used = split_link_stream(bytes(self.rx_buf))
+                    self.rx_buf = self.rx_buf[used:]
+                    if console:
+                        self.term_rx_queue.put(self.link_decoder.decode(console))
+                    for cmd, params in packets:
                         logger.debug(
                             f"Got packet: 0x{cmd:02X}: "
                             + ",".join([f"{bb:02X}" for bb in params])
@@ -742,7 +783,8 @@ class gui:
 
         imgui.separator_text("Terminal")
 
-        if self.term_is_connected:
+        # the console comes over the loader port too (uart_link), so either connection shows it
+        if self.term_is_connected or self.is_connected:
 
             temp_focused = self.is_terminal_focused
 
@@ -790,6 +832,9 @@ class gui:
                 if output_bytes:
                     if self.term_ser.is_open:
                         self.term_ser.write(output_bytes)
+                    elif self.is_connected:
+                        # console input frame: any byte value gets through to the AE350
+                        self.ser_write(make_serial_packet(CMD_CONSOLE, output_bytes))
                     logger.debug(f"terminal keys: {output_bytes!r}")
             imgui.begin_child("##terminal_window")
 

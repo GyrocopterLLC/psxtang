@@ -7,8 +7,15 @@ module uart_loader
     input  logic            rstn_i,
 
     input  logic            sys_clk_i,
-    input  logic            RxD_i,
-    output logic            TxD_o,
+
+    // bytes from / to uart_link, which owns the UART (shared with the AE350 console)
+    input  logic            rx_valid_i,
+    input  logic [7:0]      rx_data_i,
+    input  logic            rx_abort_i,     // the frame being received was cut off: drop it
+    output logic            tx_start_o,
+    output logic [7:0]      tx_data_o,
+    input  logic            tx_busy_i,
+    output logic            tx_frame_o,     // a frame is being sent: uart_link keeps other bytes out
 
     output logic            cpu_reset_o,
 
@@ -121,35 +128,14 @@ logic rstn_mem;
 reset_sync u_rst_sys (.clk_i(sys_clk_i), .arst_ni(rstn_i), .rst_no(rstn_sys));
 reset_sync u_rst_mem (.clk_i(mem_clk_i), .arst_ni(rstn_i), .rst_no(rstn_mem));
 
-async_receiver
-#(
-    .ClkFrequency(ClkFrequency),
-    .Baud(Baud),
-    .Oversampling(8)
-)
-u_uart_rx
-(
-    .clk(sys_clk_i),
-    .RxD(RxD_i),
-    .RxD_data_ready(rx_data_ready),
-    .RxD_data(rx_data),
-    .RxD_idle(),
-    .RxD_endofpacket()
-);
-
-async_transmitter
-#(
-    .ClkFrequency(ClkFrequency),
-    .Baud(Baud)
-)
-u_uart_tx
-(
-    .clk(sys_clk_i),
-    .TxD_start(tx_start),
-    .TxD_data(tx_data),
-    .TxD(TxD_o),
-    .TxD_busy(tx_busy)
-);
+// The UART itself is in uart_link (Baud is unused here now)
+assign rx_data_ready = rx_valid_i;
+assign rx_data       = rx_data_i;
+assign tx_start_o    = tx_start;
+assign tx_data_o     = tx_data;
+assign tx_busy       = tx_busy_i;
+// everything between a frame's first byte and its last; TX_WAIT_TIMER is the gap between ADC frames
+assign tx_frame_o    = (tx_state != TX_IDLE) && (tx_state != TX_WAIT_TIMER);
 
 // The TangCore bl616-fpga UART protocol
 //
@@ -188,6 +174,9 @@ always_ff @(posedge sys_clk_i) begin
         if (tx_state == TX_RD_ADDR)
             rd_pending <= 1'b0;
 
+        if (rx_abort_i)
+            rx_state <= RX_IDLE;
+        else
         case(rx_state)
         RX_IDLE: begin
             if(rx_data_ready && (rx_data == START_FRAME))

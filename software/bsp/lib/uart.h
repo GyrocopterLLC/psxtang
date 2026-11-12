@@ -19,6 +19,7 @@
 // Declarations ------------------------------------------------------------------------------
 
 extern void uart_init(unsigned int baudrate);		// Initializes UART
+extern int uart_rx_ready(void);						// A character is waiting (either console input)
 extern int uart_getc(void);							// Input a character by UART
 extern void uart_putc(int c);						// Print a character by UART
 extern int uart_puts(const char *s);				// Print a string by UART

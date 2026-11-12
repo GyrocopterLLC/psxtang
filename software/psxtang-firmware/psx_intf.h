@@ -67,6 +67,18 @@ typedef struct _OSD_RegDef {
 #define OSD_CTRL_SHOWN                  (0x00000002UL)
 #define OSD_ID                          (0x05D1UL)
 
+// Console (src/apb_console.sv) at offset 0x80: shares the BL616 / PC loader UART with the loader.
+// The BSP's uart_putc / uart_getc (bsp/lib/uart.c) use it when CONSOLE_REGS->STATUS shows the ID.
+#define CONSOLE_BASE            _IO_(APB_EXT_BASE + 0x80UL)
+typedef struct _CONSOLE_RegDef {
+    volatile unsigned int DATA;     // w: [7:0] send; r: [7:0] received byte, [8] valid (read takes it)
+    volatile unsigned int STATUS;   // [0] TX full, [1] TX empty, [2] RX ready, [3] RX overflow, [31:16] ID
+    volatile unsigned int CTRL;     // [0] RX interrupt enable (EXT_INT[3]); write [1] clears RX overflow
+} CONSOLE_RegDef;
+
+#define CONSOLE_REGS    ((CONSOLE_RegDef *) CONSOLE_BASE)
+#define CONSOLE_ID                      (0xC0E5UL)
+
 // PADn_STATE [15:0]: buttons, 1 = pressed, in the order the pad sends them
 #define PSX_PAD_SELECT                  (0x00000001UL)
 #define PSX_PAD_L3                      (0x00000002UL)

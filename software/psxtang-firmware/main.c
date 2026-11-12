@@ -900,7 +900,7 @@ static void console_task(void* arg)
                     	#define SERIAL_LSR_RDR 0x01
                     	#endif
 
-                        if ((DEV_UART2->LSR & SERIAL_LSR_RDR) != 0) {
+                        if (uart_rx_ready()) {
                             int c = uart_getc();
                             printf("Comparison paused. Press any key to resume or press 'q' to quit.\n");
                             c = uart_getc();
@@ -1430,7 +1430,7 @@ void filedump(FIL* fp, uint32_t startaddr) {
     	#endif
 
 
-    	if ((DEV_UART2->LSR & SERIAL_LSR_RDR) != 0) {
+    	if (uart_rx_ready()) {
             c = uart_getc();
             printf("Dumping paused. Press any key to resume or press 'q' to quit.\n");
             c = uart_getc();
@@ -1623,7 +1623,7 @@ void hexdump(uint32_t address) {
 	#endif
 
     // if (neorv32_uart0_char_received()) {
-	if ((DEV_UART2->LSR & SERIAL_LSR_RDR) != 0) {
+	if (uart_rx_ready()) {
       c = uart_getc();
       printf("Dumping paused. Press any key to resume or press 'q' to quit.\n");
       c = uart_getc();
@@ -1701,7 +1701,7 @@ void sdramdump(uint32_t address) {
 	#endif
 
     // if (neorv32_uart0_char_received()) {
-	if ((DEV_UART2->LSR & SERIAL_LSR_RDR) != 0) {
+	if (uart_rx_ready()) {
       c = uart_getc();
       printf("Dumping paused. Press any key to resume or press 'q' to quit.\n");
       c = uart_getc();
@@ -2156,7 +2156,7 @@ void psx_cdtest_log(void) {
 }
 
 bool console_rx_ready(void) {
-    return (DEV_UART2->LSR & SERIAL_LSR_RDR) != 0;
+    return uart_rx_ready() != 0;
 }
 
 // Long console loops call this. Under FreeRTOS the CD and USB tasks preempt the console on their

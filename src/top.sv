@@ -224,6 +224,9 @@ logic               apb_psx_control_psel;
 logic   [31:0]      apb_psx_control_prdata;
 logic               osd_psel;               // OSD at APB offset 0x60..0x7F (osd_apb)
 logic   [31:0]      osd_prdata;
+logic               con_psel;               // console at APB offset 0x80..0x9F (apb_console)
+logic   [31:0]      con_prdata;
+logic               con_irq;
 logic               apb_psx_control_pslverr;
 logic               apb_psx_control_pready;
 logic   [6:0]       apb_psx_control_paddr;  // APB_PADDR - 0x20: offset within its 64 byte window
@@ -290,6 +293,7 @@ always_comb begin
     apb2sdram_psel = 0;
     apb_psx_control_psel = 0;
     osd_psel = 0;
+    con_psel = 0;
     if(APB_PSEL && (APB_PADDR[7:5] == 3'b000)) begin // APB2SDRAM at offset 0x00
         apb2sdram_psel = 1;
         APB_PRDATA = apb2sdram_prdata;
@@ -299,6 +303,9 @@ always_comb begin
     end else if(APB_PSEL && (APB_PADDR[7:5] == 3'b011)) begin // OSD at offset 0x60..0x7F
         osd_psel = 1;
         APB_PRDATA = osd_prdata;
+    end else if(APB_PSEL && (APB_PADDR[7:5] == 3'b100)) begin // console at offset 0x80..0x9F
+        con_psel = 1;
+        APB_PRDATA = con_prdata;
     end else begin
         APB_PRDATA = 32'h0;
     end
@@ -818,16 +825,66 @@ Gowin_ADC_LRC u_adc_lrc(
 
 //assign adc_value_out = 14'd0;
 
-uart_loader #(
+// The UART to the BL616 is shared: uart_link passes loader frames to u_loader and everything
+// else to the AE350 console (apb_console), and merges both on the way out.
+logic       ldr_rx_valid, ldr_rx_abort, ldr_tx_start, ldr_tx_busy, ldr_tx_frame;
+logic [7:0] ldr_rx_data, ldr_tx_data;
+logic       con_rx_valid, con_tx_valid, con_tx_pop;
+logic [7:0] con_rx_data, con_tx_data;
+
+uart_link #(
     .ClkFrequency(50_000_000),
     .Baud(2_000_000)     // the BL616 (TangCore psx.cpp) and loader_gui.py both use 2 Mbaud
+) u_uart_link (
+    .clk_i(AHB_CLK),
+    .rstn_i(ddr_init_done),
+    .RxD_i(LOADER_RXD),
+    .TxD_o(LOADER_TXD),
+    .ldr_rx_valid_o(ldr_rx_valid),
+    .ldr_rx_data_o(ldr_rx_data),
+    .ldr_rx_abort_o(ldr_rx_abort),
+    .ldr_tx_start_i(ldr_tx_start),
+    .ldr_tx_data_i(ldr_tx_data),
+    .ldr_tx_busy_o(ldr_tx_busy),
+    .ldr_tx_frame_i(ldr_tx_frame),
+    .con_rx_valid_o(con_rx_valid),
+    .con_rx_data_o(con_rx_data),
+    .con_tx_valid_i(con_tx_valid),
+    .con_tx_data_i(con_tx_data),
+    .con_tx_pop_o(con_tx_pop)
+);
+
+apb_console u_console (
+    .PCLK(APB_PCLK),
+    .PRESETn(APB_PRSTN),
+    .PSEL(con_psel),
+    .PENABLE(APB_PENABLE),
+    .PWRITE(APB_PWRITE),
+    .PADDR(APB_PADDR[4:0]),
+    .PWDATA(APB_PWDATA),
+    .PRDATA(con_prdata),
+    .irq_o(con_irq),
+    .rx_valid_i(con_rx_valid),
+    .rx_data_i(con_rx_data),
+    .tx_valid_o(con_tx_valid),
+    .tx_data_o(con_tx_data),
+    .tx_pop_i(con_tx_pop)
+);
+
+uart_loader #(
+    .ClkFrequency(50_000_000)
 )
 u_loader
 (
     .rstn_i(ddr_init_done),
     .sys_clk_i(AHB_CLK),
-    .RxD_i(LOADER_RXD),
-    .TxD_o(LOADER_TXD),
+    .rx_valid_i(ldr_rx_valid),
+    .rx_data_i(ldr_rx_data),
+    .rx_abort_i(ldr_rx_abort),
+    .tx_start_o(ldr_tx_start),
+    .tx_data_o(ldr_tx_data),
+    .tx_busy_i(ldr_tx_busy),
+    .tx_frame_o(ldr_tx_frame),
     .cpu_reset_o(rv_reset),
     .mem_clk_i(ddr3_memory_clk_div4),
     .mem_busy_i(ldr_mem_busy),
@@ -994,8 +1051,8 @@ always_comb begin
 end
 
 // AE350 PLIC interrupts: EXT_INT[0] (GP0) USB port 1 DONE, EXT_INT[1] (GP1) USB port 2 DONE,
-// EXT_INT[2] (GP2) CD sector request
-assign ext_int = {13'd0, cd_irq, usb2_irq, usb_irq};
+// EXT_INT[2] (GP2) CD sector request, EXT_INT[3] (GP3) console byte received
+assign ext_int = {12'd0, con_irq, cd_irq, usb2_irq, usb_irq};
 
 // CD image bridge: the AE350 answers cd_top's sector requests from the disc image on the SD card
 cd_bridge u_cd_bridge (
@@ -1683,9 +1740,9 @@ u_fb (
     .vin_height_i(psx_vid_height),
 
     .vout_clk_i(clkhdmi),
-    .vout_width_i(800),
-    .vout_height_i(600),
-    .vout_bg_color_i(24'h1C1C1C),
+    .vout_width_i(1260),
+    .vout_height_i(700),
+    .vout_bg_color_i(24'h000000),
     .vout_hsync_o(vout_hs),
     .vout_vsync_o(vout_vs),
     .vout_de_o(vout_de),
