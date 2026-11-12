@@ -127,6 +127,7 @@ void ddr_debug_print(void);
 void fb_debug_print(bool clear);
 void ddr_test(unsigned passes);
 uint32_t hcd_psxtang_lost_starts(uint8_t p);
+void hcd_psxtang_port_report(uint8_t p);
 
 // GPIO callback event
 void gpio_callback(uint32_t event)
@@ -2218,6 +2219,8 @@ void usb_host_console(void) {
     printf("USB host runs in the background (usb task); HID gamepads drive the PSX pads.\n");
     printf("USB transactions restarted after a dropped start: port 1 %u, port 2 %u (since power-up)\n",
            (unsigned)hcd_psxtang_lost_starts(0), (unsigned)hcd_psxtang_lost_starts(1));
+    hcd_psxtang_port_report(0);
+    hcd_psxtang_port_report(1);
 }
 
 void load_exe(const char* filename) {

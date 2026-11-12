@@ -18,12 +18,14 @@
 
 #if CFG_TUH_ENABLED && (CFG_TUSB_MCU == OPT_MCU_NONE)
 
+#include <stdio.h>
 #include <string.h>
 #include "host/hcd.h"
 #include "host/usbh.h"
 #include "host/hub.h"
 #include "platform.h"
 #include "usb_host.h"
+#include "delay_util.h"
 
 #define HCD_NPORTS              2
 #define HCD_EP_MAX              24
@@ -90,6 +92,14 @@ typedef struct {
   usb_host_line_t line_last;
   uint32_t line_since_ms;
   uint8_t  se0_samples;
+
+  // port_monitor() counts for the console (usbhost)
+  uint32_t mon_busy;        // skipped: a transaction was on the bus
+  uint32_t mon_unsteady;    // skipped: no line state held the majority of the reads
+  uint32_t mon_unsteady_busy; // ... of those, the engine was busy on some of the reads
+  uint16_t win_reads;       // STATUS reads in the last window
+  uint32_t mon_samples;     // line samples taken
+  uint32_t detaches;
 } hcd_port_t;
 
 static struct {
@@ -385,6 +395,42 @@ uint32_t hcd_psxtang_lost_starts(uint8_t p) {
   return (p < HCD_NPORTS) ? _hcd.port[p].lost : 0;
 }
 
+static bool port_line_level(hcd_port_t* pt, usb_host_line_t* line);
+
+// For the console: the port as the hub reports it, and the line right now (a few reads, as
+// port_monitor() takes it). An empty port must read SE0; J there means the lines float.
+void hcd_psxtang_port_report(uint8_t p) {
+  static const char* const names[4] = { "SE0 (both low)", "D+ high", "D- high", "SE1 (both high)" };
+  if (p >= HCD_NPORTS) return;
+  hcd_port_t* pt = &_hcd.port[p];
+  hcd_lock();
+  uint16_t const status = pt->status;
+  int const cur = pt->cur;
+  usb_host_line_t line;
+  bool const steady = (cur < 0) && port_line_level(pt, &line);
+  uint32_t const raw = pt->usb->STATUS;
+  uint16_t const change = pt->change;
+  int const status_ep = _hcd.v_status_ep;
+  uint32_t const se0_ms = millis() - pt->line_since_ms;
+  uint8_t const se0_samples = pt->se0_samples;
+  uint32_t const busy_n = pt->mon_busy, unsteady_n = pt->mon_unsteady, samples_n = pt->mon_samples;
+  uint32_t const detaches = pt->detaches;
+  uint32_t const unsteady_busy = pt->mon_unsteady_busy;
+  unsigned const win_reads = pt->win_reads;
+  hcd_unlock();
+  printf("port %u: %s%s%s, line %s%s, engine %s\n", p + 1,
+         (status & PORT_STAT_CONNECTION) ? "connected" : "empty",
+         (status & PORT_STAT_LOW_SPEED) ? " (low speed)" : "",
+         (status & PORT_STAT_ENABLE) ? ", enabled" : "",
+         names[(steady ? line : (raw & USB_STATUS_LINESTATE_MASK)) & 3u],
+         steady ? "" : " (not steady)",
+         (raw & USB_STATUS_BUSY) ? "busy" : "idle");
+  printf("  change %04x, hub status request %s, transaction %d, line unchanged %u ms (%u samples)\n",
+         change, status_ep >= 0 ? "waiting" : "not armed", cur, (unsigned) se0_ms, se0_samples);
+  printf("  monitor: %u samples, %u skipped busy, %u not steady (%u with the engine busy), %u detaches, %u reads per sample\n",
+         (unsigned) samples_n, (unsigned) busy_n, (unsigned) unsteady_n, (unsigned) unsteady_busy, (unsigned) detaches, win_reads);
+}
+
 static void port_isr(uint8_t p) {
   _hcd.in_isr = true;
   port_service(p);
@@ -403,6 +449,41 @@ void usb2_irq_handler(void) {
 //--------------------------------------------------------------------+
 // Physical port state, reported through the emulated hub
 //--------------------------------------------------------------------+
+
+// Read the line as a level: the state on at least 3/4 of the reads over LINE_WINDOW_US. EOPs
+// and low speed keep-alives are SE0 for about 1.3 us (a third of the window at most), and a
+// packet toggles J/K, so neither passes for a level. The 1 ms poll can sit at a fixed phase to
+// the 1 ms frame (both clocks come from the board oscillator), so a single read could land on
+// the same EOP over and over and look like a detach. Requiring every read to agree was too
+// strict on hardware: an empty port (only the 15k pull-downs) almost never passed at the poll,
+// so unplugs were missed. Returns false when no state held the majority; that sample is not
+// counted.
+#define LINE_WINDOW_US 4
+
+static bool port_line_level(hcd_port_t* pt, usb_host_line_t* line) {
+  uint64_t const start = rdmcycle();
+  uint64_t const span = (uint64_t) (CPUFREQ / 1000000u) * LINE_WINDOW_US;
+  uint16_t count[4] = { 0, 0, 0, 0 };
+  uint16_t n = 0, busy = 0;
+  do {
+    uint32_t const st = pt->usb->STATUS;
+    count[st & USB_STATUS_LINESTATE_MASK]++;
+    if (st & USB_STATUS_BUSY) busy++;
+    n++;
+  } while ((rdmcycle() - start) < span);
+
+  unsigned best = 0;
+  for (unsigned i = 1; i < 4; i++) {
+    if (count[i] > count[best]) best = i;
+  }
+  pt->win_reads = n;
+  if ((uint32_t) count[best] * 4u < (uint32_t) n * 3u) {
+    if (busy) pt->mon_unsteady_busy++;
+    return false;
+  }
+  *line = (usb_host_line_t) best;
+  return true;
+}
 
 static void port_line_track_reset(hcd_port_t* pt) {
   pt->line_last = usb_host_line_state(pt->usb);
@@ -435,9 +516,17 @@ static void port_monitor(uint8_t p) {
   }
 
   // the line is only meaningful between transactions
-  if (pt->cur >= 0) return;
+  if (pt->cur >= 0) {
+    pt->mon_busy++;
+    return;
+  }
 
-  usb_host_line_t const line = usb_host_line_state(pt->usb);
+  usb_host_line_t line;
+  if (!port_line_level(pt, &line)) {
+    pt->mon_unsteady++;
+    return;
+  }
+  pt->mon_samples++;
   if (line != pt->line_last) {
     pt->line_last = line;
     pt->line_since_ms = now;
@@ -466,6 +555,7 @@ static void port_monitor(uint8_t p) {
     if (pt->se0_samples < 255) pt->se0_samples++;
     if ((now - pt->line_since_ms) >= DETACH_DEBOUNCE_MS && pt->se0_samples >= DETACH_MIN_SAMPLES) {
       port_disable(pt);
+      pt->detaches++;
       pt->status &= (uint16_t) ~(PORT_STAT_CONNECTION | PORT_STAT_LOW_SPEED);
       pt->change |= PORT_CHG_CONNECTION;
     }
@@ -676,9 +766,13 @@ void hcd_int_handler(uint8_t rhport, bool in_isr) {
     _hcd.attached = true;
     hcd_event_device_attach(rhport, false);
   }
+  // Look at the line before starting anything. The other way round, an interrupt endpoint that
+  // is due starts its transaction here on (nearly) every poll, and port_monitor() then always
+  // found the port busy: after an unplug the pad's IN keeps being retried every frame, so the
+  // detach went unnoticed until the poll drifted against the frame timing.
   for (uint8_t p = 0; p < HCD_NPORTS; p++) {
-    port_service(p);
     port_monitor(p);
+    port_service(p);
   }
   vhub_status_check();
   hcd_unlock();

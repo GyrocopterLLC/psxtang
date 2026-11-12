@@ -53,6 +53,8 @@ bool sd_ensure_mounted(void)
         if (fres == FR_OK) return true;
         printf("sd card mount error: %d\n", (int)fres);
         disk_forget(0, 1);      // start the card over on the next try
+        // back to back tries all fail within a few ms on a card that is not ready yet
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
     return false;
 }
