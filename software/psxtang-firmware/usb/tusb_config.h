@@ -44,6 +44,11 @@ extern "C" {
 #define CFG_TUH_HID_EPIN_BUFSIZE    64
 #define CFG_TUH_HID_EPOUT_BUFSIZE   64
 
+// XInput pads (Xbox 360 / One and the many pads that copy them, e.g. 8BitDo in X mode):
+// usb/xinput (kept here, outside the tinyusb submodule), registered by usb_app.c as an application driver.
+// One XInput interface per device (a 360 wireless receiver shows only its first pad).
+#define CFG_TUH_XINPUT              1
+
 #ifdef __cplusplus
 }
 #endif

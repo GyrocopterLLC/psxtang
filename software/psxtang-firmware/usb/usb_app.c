@@ -5,6 +5,7 @@
 #include "delay_util.h"
 #include "usb_app.h"
 #include "hid_gamepad.h"
+#include "xinput/xinput_host.h"
 #include "psx_control.h"
 #include "psx_intf.h"
 #include "menu.h"
@@ -144,8 +145,11 @@ void tuh_hid_mount_cb(uint8_t daddr, uint8_t idx, const uint8_t *report_desc, ui
         printf("USB: cannot request a report\n");
 }
 
+static void xinput_pads_release(void);
+
 void usb_app_pads_release(void)
 {
+    xinput_pads_release();
     for (unsigned i = 0; i < CFG_TUH_HID; i++) {
         if (hid_slots[i].used && hid_slots[i].psx_port != 0) {
             psx_pad_set(hid_slots[i].psx_port, PSX_PAD_TYPE_FOR_USB);
@@ -168,27 +172,186 @@ void tuh_hid_umount_cb(uint8_t daddr, uint8_t idx)
     slot->used = false;
 }
 
+// A decoded pad state (HID or XInput) to the PSX controller port
+static void pad_output(unsigned psx_port, const hid_gamepad_state_t *state, uint32_t *last_buttons)
+{
+    // the OSD menu takes the pad while it is open, and buttons that opened or closed it
+    bool hide_sticks;
+    uint32_t const psx_buttons = menu_pad_filter(psx_port, state->buttons, state->home, &hide_sticks);
+    psx_pad_set(psx_port, PSX_PAD_TYPE_FOR_USB | psx_buttons);
+    if (hide_sticks)
+        psx_pad_set_analog(psx_port, 0, 0, 0, 0);
+    else
+        psx_pad_set_analog(psx_port, state->lx, state->ly, state->rx, state->ry);
+    if (state->buttons != *last_buttons) {
+        *last_buttons = state->buttons;
+        print_psx_buttons(psx_port, state->buttons);
+    }
+}
+
 void tuh_hid_report_received_cb(uint8_t daddr, uint8_t idx, const uint8_t *report, uint16_t len)
 {
     hid_slot_t *slot = slot_find(daddr, idx);
     hid_gamepad_state_t state;
 
-    if ((slot != NULL) && (slot->psx_port != 0) && hid_gamepad_decode(&slot->layout, report, len, &state)) {
-        // the OSD menu takes the pad while it is open, and buttons that opened or closed it
-        bool hide_sticks;
-        uint32_t const psx_buttons = menu_pad_filter(slot->psx_port, state.buttons, state.home, &hide_sticks);
-        psx_pad_set(slot->psx_port, PSX_PAD_TYPE_FOR_USB | psx_buttons);
-        if (hide_sticks)
-            psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
-        else
-            psx_pad_set_analog(slot->psx_port, state.lx, state.ly, state.rx, state.ry);
-        if (state.buttons != slot->last_buttons) {
-            slot->last_buttons = state.buttons;
-            print_psx_buttons(slot->psx_port, state.buttons);
-        }
-    }
+    if ((slot != NULL) && (slot->psx_port != 0) && hid_gamepad_decode(&slot->layout, report, len, &state))
+        pad_output(slot->psx_port, &state, &slot->last_buttons);
 
     // ask for the next one
     if (!tuh_hid_receive_report(daddr, idx))
         printf("USB: cannot request a report\n");
+}
+
+//--------------------------------------------------------------------+
+// XInput (usb/xinput)
+//--------------------------------------------------------------------+
+
+usbh_class_driver_t const *usbh_app_driver_get_cb(uint8_t *driver_count)
+{
+    *driver_count = 1;
+    return &usbh_xinput_driver;
+}
+
+// One slot per device (CFG_TUH_XINPUT is 1); like HID, USB port n drives PSX pad n
+typedef struct {
+    bool     used;
+    uint8_t  daddr;
+    uint8_t  inst;
+    uint8_t  psx_port;
+    uint32_t last_buttons;
+} xinput_slot_t;
+
+static xinput_slot_t xinput_slots[CFG_TUH_DEVICE_MAX];
+
+static const char *xinput_type_name(xinput_type_t type)
+{
+    switch (type) {
+        case XBOXONE:          return "Xbox One";
+        case XBOX360_WIRELESS: return "Xbox 360 wireless";
+        case XBOX360_WIRED:    return "Xbox 360";
+        case XBOXOG:           return "original Xbox";
+        default:               return "unknown";
+    }
+}
+
+static xinput_slot_t *xinput_slot_find(uint8_t daddr, uint8_t inst)
+{
+    for (unsigned i = 0; i < CFG_TUH_DEVICE_MAX; i++) {
+        if (xinput_slots[i].used && xinput_slots[i].daddr == daddr && xinput_slots[i].inst == inst)
+            return &xinput_slots[i];
+    }
+    return NULL;
+}
+
+// XInput stick (-32768..32767, up positive) to the PSX range (-128..127, down positive for Y)
+static int8_t xinput_axis(int16_t v, bool invert)
+{
+    int32_t const s = v >> 8;               // -128..127
+    return (int8_t)(invert ? -s - 1 : s);   // -s - 1 maps -128..127 onto 127..-128
+}
+
+// the XInput trigger threshold Microsoft documents (XINPUT_GAMEPAD_TRIGGER_THRESHOLD)
+#define XINPUT_TRIGGER_THRESHOLD    30
+
+static void xinput_to_psx(const xinput_gamepad_t *pad, hid_gamepad_state_t *state)
+{
+    static const struct { uint16_t xinput; uint32_t psx; } map[] = {
+        { XINPUT_GAMEPAD_DPAD_UP,        PSX_PAD_UP },
+        { XINPUT_GAMEPAD_DPAD_DOWN,      PSX_PAD_DOWN },
+        { XINPUT_GAMEPAD_DPAD_LEFT,      PSX_PAD_LEFT },
+        { XINPUT_GAMEPAD_DPAD_RIGHT,     PSX_PAD_RIGHT },
+        { XINPUT_GAMEPAD_START,          PSX_PAD_START },
+        { XINPUT_GAMEPAD_BACK,           PSX_PAD_SELECT },
+        { XINPUT_GAMEPAD_LEFT_THUMB,     PSX_PAD_L3 },
+        { XINPUT_GAMEPAD_RIGHT_THUMB,    PSX_PAD_R3 },
+        { XINPUT_GAMEPAD_LEFT_SHOULDER,  PSX_PAD_L1 },
+        { XINPUT_GAMEPAD_RIGHT_SHOULDER, PSX_PAD_R1 },
+        { XINPUT_GAMEPAD_A,              PSX_PAD_CROSS },       // same positions on the pad
+        { XINPUT_GAMEPAD_B,              PSX_PAD_CIRCLE },
+        { XINPUT_GAMEPAD_X,              PSX_PAD_SQUARE },
+        { XINPUT_GAMEPAD_Y,              PSX_PAD_TRIANGLE },
+    };
+    memset(state, 0, sizeof(*state));
+    for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++) {
+        if (pad->wButtons & map[i].xinput)
+            state->buttons |= map[i].psx;
+    }
+    if (pad->bLeftTrigger > XINPUT_TRIGGER_THRESHOLD)
+        state->buttons |= PSX_PAD_L2;
+    if (pad->bRightTrigger > XINPUT_TRIGGER_THRESHOLD)
+        state->buttons |= PSX_PAD_R2;
+    state->home = (pad->wButtons & XINPUT_GAMEPAD_GUIDE) != 0;
+    state->lx = xinput_axis(pad->sThumbLX, false);
+    state->ly = xinput_axis(pad->sThumbLY, true);
+    state->rx = xinput_axis(pad->sThumbRX, false);
+    state->ry = xinput_axis(pad->sThumbRY, true);
+}
+
+void tuh_xinput_mount_cb(uint8_t daddr, uint8_t inst, const xinputh_interface_t *xid_itf)
+{
+    tuh_bus_info_t bus;
+    tuh_bus_info_get(daddr, &bus);
+    printf("USB: XInput (%s) interface %u on device %u\n", xinput_type_name(xid_itf->type), inst, daddr);
+
+    xinput_slot_t *slot = NULL;
+    for (unsigned i = 0; i < CFG_TUH_DEVICE_MAX; i++) {
+        if (!xinput_slots[i].used) {
+            slot = &xinput_slots[i];
+            break;
+        }
+    }
+    if (slot != NULL) {
+        memset(slot, 0, sizeof(*slot));
+        slot->used = true;
+        slot->daddr = daddr;
+        slot->inst = inst;
+        if (bus.hub_port == 1 || bus.hub_port == 2) {
+            slot->psx_port = bus.hub_port;
+            printf("USB: gamepad on PSX port %u\n", slot->psx_port);
+            psx_pad_set(slot->psx_port, PSX_PAD_TYPE_FOR_USB);
+            psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
+            // player LED to match the PSX port (360 pads; also wakes up some third party ones)
+            tuh_xinput_set_led(daddr, inst, slot->psx_port, false);
+        }
+    }
+
+    if (!tuh_xinput_receive_report(daddr, inst))
+        printf("USB: cannot request an XInput report\n");
+}
+
+void tuh_xinput_umount_cb(uint8_t daddr, uint8_t inst)
+{
+    printf("USB: XInput interface %u on device %u removed\n", inst, daddr);
+    xinput_slot_t *slot = xinput_slot_find(daddr, inst);
+    if (slot == NULL)
+        return;
+    if (slot->psx_port != 0) {
+        psx_pad_set(slot->psx_port, 0);
+        psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
+    }
+    slot->used = false;
+}
+
+void tuh_xinput_report_received_cb(uint8_t daddr, uint8_t inst, const xinputh_interface_t *xid_itf, uint16_t len)
+{
+    (void) len;
+    xinput_slot_t *slot = xinput_slot_find(daddr, inst);
+    if (slot != NULL && slot->psx_port != 0) {
+        hid_gamepad_state_t state;
+        xinput_to_psx(&xid_itf->pad, &state);
+        pad_output(slot->psx_port, &state, &slot->last_buttons);
+    }
+
+    if (!tuh_xinput_receive_report(daddr, inst))
+        printf("USB: cannot request an XInput report\n");
+}
+
+static void xinput_pads_release(void)
+{
+    for (unsigned i = 0; i < CFG_TUH_DEVICE_MAX; i++) {
+        if (xinput_slots[i].used && xinput_slots[i].psx_port != 0) {
+            psx_pad_set(xinput_slots[i].psx_port, PSX_PAD_TYPE_FOR_USB);
+            psx_pad_set_analog(xinput_slots[i].psx_port, 0, 0, 0, 0);
+        }
+    }
 }
