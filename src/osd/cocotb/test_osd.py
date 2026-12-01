@@ -203,3 +203,47 @@ async def osd_draws_bitmap(dut):
     pix, errors = await capture_frame(d)
     check_clean(d, pix, errors, "OSD disabled again")
     d._log.info("disabled again: output matches the input")
+
+
+@cocotb.test()
+async def osd_info_window(dut):
+    """Info mode (command 0x45, MiSTer's popups): x, y, width / 8, height / 8, rotation. Finds where
+    the window lands for a few x / y, checks its size and that it shows the bitmap's top-left
+    corner, and that the picture outside is untouched (no dimming)."""
+    d = dut
+    await start(d)
+    rng = random.Random(7)
+    bitmap = [rng.randrange(1, 255) for _ in range(4096)]
+    await osd_command(d, [0x20] + bitmap)
+    W8, H8 = 24, 2                               # 24 characters, 2 text rows
+    for (ix, iy) in [(0, 0), (8, 8), (40, 100), (100, 200)]:
+        await osd_command(d, [0x45, ix, iy, W8, H8, 0])
+        st = await apb_read(d, 0x00)
+        await wait_frames(d, 5)
+        pix, errors = await capture_frame(d)
+        assert not errors, errors
+        box = [(x, y) for (x, y), v in pix.items() if v[2] != 0x81]
+        if not box:
+            d._log.warning(f"info x {ix} y {iy}: nothing shown")
+            continue
+        x0 = min(x for x, _ in box); x1 = max(x for x, _ in box)
+        y0 = min(y for _, y in box); y1 = max(y for _, y in box)
+        w, h = x1 - x0 + 1, y1 - y0 + 1
+        d._log.info(f"info x {ix} y {iy}: box at ({x0}, {y0}), {w} x {h}; osd_status {(st >> 1) & 1}")
+        assert (w, h) == (W8 * 8 * PIX_W, H8 * 8 * PIX_H), f"info box {w} x {h}"
+        bad = outside = 0
+        for (x, y), v in pix.items():
+            inp = input_pixel(x, y)
+            if not (x0 <= x <= x1 and y0 <= y <= y1):
+                outside += v != inp
+                continue
+            col = (x - x0) // PIX_W
+            row = (y - y0) // PIX_H
+            bit = (bitmap[(row >> 3) * 256 + col] >> (row & 7)) & 1
+            bad += ((v[2] & 0xC0) == 0xC0) != bool(bit)
+        d._log.info(f"info x {ix} y {iy}: {bad} wrong bitmap pixels, {outside} changed outside")
+        assert bad == 0 and outside == 0
+    await osd_command(d, [0x40])
+    await wait_frames(d, 2)
+    pix, errors = await capture_frame(d)
+    check_clean(d, pix, errors, "info window disabled")

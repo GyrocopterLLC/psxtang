@@ -24,8 +24,14 @@ inout           USB1_N,
 inout           USB2_P,
 inout           USB2_N,
 
-//output          USB1_P_CLONE, // R14 - SDRAM1 A2 (Pin 39, last row)
-//output          USB1_N_CLONE, // P14 - SDRAM1 A3 (Pin 40, last row)
+// USB 2.0 Type-C. Unused, set as input with PULL=NONE
+input           USB_RXDN,
+input           USB_RXDP,
+input           USB_TXDP,
+input           USB_TXDN,
+input           USB_TERM_RXDP,
+input           USB_TERM_RXDN,
+input           USB_DP_PULL,
 
 // DDR3 Memory
 // output      DDR3_INIT,
@@ -1723,7 +1729,7 @@ psx_top upsx
 
 // Frame buffer
 frame_buffer_top
-#(.ADDR_WIDTH(20), .BURST_SIZE(48))
+#(.ADDR_WIDTH(20), .BURST_SIZE(48), .BACKGROUND_TYPE("SOLID"))
 u_fb (
    .rstn_i(ddr_init_done),
     .vin_clk_i(psx_clkvid),
@@ -1742,7 +1748,7 @@ u_fb (
     .vout_clk_i(clkhdmi),
     .vout_width_i(1260),
     .vout_height_i(700),
-    .vout_bg_color_i(24'h000000),
+    .vout_bg_color_i(24'h0c0c0c),
     .vout_hsync_o(vout_hs),
     .vout_vsync_o(vout_vs),
     .vout_de_o(vout_de),

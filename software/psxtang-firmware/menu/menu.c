@@ -17,6 +17,7 @@
 #include "media.h"
 #include "usb_app.h"
 #include "menu.h"
+#include "toast.h"
 
 #define MENU_TASK_PRIO      2       // below the USB (3) and CD (4) tasks, above the console (1)
 #define MENU_TASK_STACK     (6 * 1024)      // words
@@ -25,6 +26,10 @@
 #define HOTKEY_HOLD_MS      800     // Select + Start
 #define REPEAT_DELAY_MS     400
 #define REPEAT_MS           70
+// a selected file name too long for its row scrolls: wait, a character per step, hold the end
+#define SCROLL_WAIT_MS      1000
+#define SCROLL_STEP_MS      150
+#define SCROLL_HOLD_MS      1500
 
 #define ROW_TITLE           0
 #define ROW_PATH            1
@@ -161,6 +166,113 @@ static void print_clipped(int row, int col, const char* s, int width)
     osd_print(row, col, buf);
 }
 
+// ---------------------------------------------------------------------------------------------
+// Scrolling fields: a file name too long for its place on screen. While shown it waits, moves
+// a character per step until its end is on show, holds, and starts again (scroll_tick, from the
+// menu task). A step rewrites only the field's columns, so labels, the cursor and row inversion
+// stay. A full redraw keeps a field's position when the same text is at the same place.
+
+#define MAX_SCROLLERS       6
+
+typedef struct {
+    bool       used, live;      // live: drawn again by the redraw in progress
+    int        row, col, width;
+    int        off;             // first character shown
+    TickType_t next;            // time of the next step
+    char       text[PATH_LEN];
+} scroller_t;
+
+static scroller_t scrollers[MAX_SCROLLERS];
+
+static void scroll_draw(const scroller_t* f)
+{
+    char buf[OSD_COLS + 1];
+    const char* t = f->text + f->off;
+    int const n = (int)strlen(t);
+    int const w = f->width;
+    if (n > w) {
+        memcpy(buf, t, w - 1);
+        buf[w - 1] = '~';
+    } else {
+        memcpy(buf, t, n);
+        memset(buf + n, ' ', w - n);        // clear what the longer text left behind
+    }
+    buf[w] = 0;
+    osd_print(f->row, f->col, buf);
+}
+
+// print text at row / col in width columns, scrolling it if it does not fit
+static void scroll_field(int row, int col, int width, const char* text)
+{
+    if (width > OSD_COLS - col) width = OSD_COLS - col;
+    if (width <= 1 || (int)strlen(text) <= width || strlen(text) >= PATH_LEN) {
+        print_clipped(row, col, text, width);
+        return;
+    }
+    scroller_t* f = NULL;
+    for (int i = 0; i < MAX_SCROLLERS && !f; i++) {
+        scroller_t* g = &scrollers[i];
+        if (g->used && g->row == row && g->col == col && g->width == width && !strcmp(g->text, text)) f = g;
+    }
+    if (!f) {
+        for (int i = 0; i < MAX_SCROLLERS && !f; i++) {
+            if (!scrollers[i].used) f = &scrollers[i];
+        }
+        if (!f) {
+            print_clipped(row, col, text, width);
+            return;
+        }
+        f->used = true;
+        f->row = row;
+        f->col = col;
+        f->width = width;
+        f->off = 0;
+        f->next = xTaskGetTickCount() + pdMS_TO_TICKS(SCROLL_WAIT_MS);
+        strcpy(f->text, text);
+    }
+    f->live = true;
+    scroll_draw(f);
+}
+
+static void scroll_begin_redraw(void)
+{
+    for (int i = 0; i < MAX_SCROLLERS; i++) scrollers[i].live = false;
+}
+
+// fields the redraw did not draw again are gone
+static void scroll_end_redraw(void)
+{
+    for (int i = 0; i < MAX_SCROLLERS; i++) {
+        if (!scrollers[i].live) scrollers[i].used = false;
+    }
+}
+
+static void scroll_clear(void)
+{
+    for (int i = 0; i < MAX_SCROLLERS; i++) scrollers[i].used = false;
+}
+
+static void scroll_tick(TickType_t now)
+{
+    bool changed = false;
+    for (int i = 0; i < MAX_SCROLLERS; i++) {
+        scroller_t* f = &scrollers[i];
+        if (!f->used || (int32_t)(now - f->next) < 0) continue;
+        int const extra = (int)strlen(f->text) - f->width;
+        if (f->off >= extra) {
+            // the end has been on show: back to the start
+            f->off = 0;
+            f->next = now + pdMS_TO_TICKS(SCROLL_WAIT_MS);
+        } else {
+            f->off++;
+            f->next = now + pdMS_TO_TICKS(f->off >= extra ? SCROLL_HOLD_MS : SCROLL_STEP_MS);
+        }
+        scroll_draw(f);
+        changed = true;
+    }
+    if (changed) osd_update();
+}
+
 static void draw_frame(const char* title, const char* help)
 {
     osd_clear();
@@ -176,7 +288,7 @@ static void draw_item(int i, int cursor, const char* label, const char* value)
 {
     int row = ROW_LIST + i;
     print_clipped(row, 1, label, OSD_COLS - 1);
-    if (value) print_clipped(row, 10, value, OSD_COLS - 10);
+    if (value) scroll_field(row, 10, OSD_COLS - 10, value);
     if (i == cursor) {
         osd_print(row, 0, "\x10");      // MiSTer font: arrow
         osd_invert_row(row, true);
@@ -199,7 +311,7 @@ static void draw_main(void)
     draw_item(M_CLOSE, main_cursor, "Close menu", NULL);
     const char* disc = base_name(cd_image_path());
     osd_print(ROW_LIST + M_COUNT + 1, 1, "Disc:");
-    print_clipped(ROW_LIST + M_COUNT + 1, 7, disc ? disc : "-", OSD_COLS - 7);
+    scroll_field(ROW_LIST + M_COUNT + 1, 7, OSD_COLS - 7, disc ? disc : "-");
 }
 
 static void draw_card(void)
@@ -216,11 +328,16 @@ static void draw_card(void)
     int row = ROW_LIST + C_COUNT + 1;
     if (f) {
         osd_print(row, 1, "File:");
-        print_clipped(row, 7, base_name(f), OSD_COLS - 7);
+        scroll_field(row, 7, OSD_COLS - 7, base_name(f));
         osd_print(row + 1, 1, "Saved to it automatically");
     } else {
         osd_print(row, 1, "No card inserted");
     }
+}
+
+static int entry_width(const entry_t* e)
+{
+    return e->dir ? OSD_COLS - 2 : OSD_COLS - 1;    // a folder keeps a column for its '/'
 }
 
 static void draw_browse(void)
@@ -243,13 +360,17 @@ static void draw_browse(void)
     }
     for (int i = 0; i < LIST_ROWS && br_top + i < nentries; i++) {
         const entry_t* e = &entries[br_top + i];
-        int row = ROW_LIST + i;
-        print_clipped(row, 1, e->name, e->dir ? OSD_COLS - 2 : OSD_COLS - 1);
+        int const row = ROW_LIST + i;
+        int const w = entry_width(e);
+        bool const sel = (br_top + i == br_cursor);
+        // only the selected name scrolls
+        if (sel) scroll_field(row, 1, w, e->name);
+        else print_clipped(row, 1, e->name, w);
         if (e->dir) {
             int len = (int)strlen(e->name);
-            osd_print(row, 1 + (len < OSD_COLS - 2 ? len : OSD_COLS - 2), "/");
+            osd_print(row, 1 + (len < w ? len : w), "/");
         }
-        if (br_top + i == br_cursor) {
+        if (sel) {
             osd_print(row, 0, "\x10");
             osd_invert_row(row, true);
         }
@@ -258,11 +379,13 @@ static void draw_browse(void)
 
 static void redraw(void)
 {
+    scroll_begin_redraw();
     switch (screen) {
         case SCR_MAIN:   draw_main(); break;
         case SCR_CARD:   draw_card(); break;
         case SCR_BROWSE: draw_browse(); break;
     }
+    scroll_end_redraw();
     osd_update();
 }
 
@@ -284,6 +407,7 @@ static void menu_open(void)
     usb_app_pads_release();
     screen = SCR_MAIN;
     status[0] = 0;
+    scroll_clear();     // names start from the beginning again
     redraw();
     osd_show(true);
 }
@@ -624,6 +748,9 @@ static void menu_task(void* arg)
     uint32_t rep_btn = 0;
     TickType_t rep_next = 0;
 
+    // shown at power on, so a disc / BIOS can be picked without knowing the hotkeys
+    if (osd_present()) menu_open();
+
     for (;;) {
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(MENU_TICK_MS));
         TickType_t const now = xTaskGetTickCount();
@@ -678,6 +805,9 @@ static void menu_task(void* arg)
                 }
             }
         }
+
+        if (open) scroll_tick(now);
+        toast_tick(now, open);
 
         memcard_autosave();
     }

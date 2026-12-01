@@ -11,6 +11,7 @@
 #include "psx_control.h"
 #include "psx_intf.h"
 #include "media.h"
+#include "toast.h"
 
 #define PATH_LEN            256
 #define AUTOSAVE_QUIET_MS   1000u
@@ -243,8 +244,14 @@ void memcard_autosave(void)
         } else if (pending[card] && (now - last_write[card]) >= pdMS_TO_TICKS(AUTOSAVE_QUIET_MS)) {
             pending[card] = false;
             take();
-            if (card_file[card][0] && !memcard_save(card, card_file[card]))
-                printf("Memory card %u: auto save failed\n", card);
+            if (card_file[card][0]) {
+                if (memcard_save(card, card_file[card])) {
+                    toast_show("Memory card %u saved", card);
+                } else {
+                    printf("Memory card %u: auto save failed\n", card);
+                    toast_show("Memory card %u: SAVE FAILED", card);
+                }
+            }
             give();
         }
     }

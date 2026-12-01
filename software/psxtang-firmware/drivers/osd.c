@@ -7,6 +7,9 @@
 //                 bit 3 set (rows 8-15) also turns on the 128 line bitmap, which stays on until a
 //                 disable. So a show first sends 0x28 alone (highres, no data), as MiSTer does.
 //   0x41 / 0x40   show / hide, applied when select goes low.
+//   0x45 x y w h r  show the info window instead (MiSTer's popups): the bitmap's top-left w x h
+//                 (in 8 pixel units) at x / y, nothing dimmed outside it. A later 0x41 is the
+//                 normal OSD again.
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -21,6 +24,7 @@
 #define CMD_HIGHRES     0x08u
 #define CMD_ENABLE      0x41u
 #define CMD_DISABLE     0x40u
+#define CMD_INFO        0x45u
 
 static char text[OSD_ROWS][OSD_COLS];
 static bool inverted[OSD_ROWS];
@@ -89,6 +93,27 @@ void osd_show(bool on)
 bool osd_shown(void)
 {
     return shown;
+}
+
+void osd_info_show(int x, int y, int cols, int rows)
+{
+    if (!present) return;
+    if (cols < 1) cols = 1;
+    if (cols > OSD_COLS) cols = OSD_COLS;
+    if (rows < 1) rows = 1;
+    if (rows > OSD_ROWS) rows = OSD_ROWS;
+    take();
+    osd_update();
+    OSD_REGS->CTRL = OSD_CTRL_SELECT;
+    OSD_REGS->DATA = CMD_INFO;
+    OSD_REGS->DATA = (unsigned)x & 0xFFFu;
+    OSD_REGS->DATA = (unsigned)y & 0xFFFu;
+    OSD_REGS->DATA = (unsigned)cols;    // osd.sv: width / 8 pixels = characters
+    OSD_REGS->DATA = (unsigned)rows;    // height / 8 lines = text rows
+    OSD_REGS->DATA = 0;                 // no rotation
+    OSD_REGS->CTRL = 0;
+    shown = false;                      // not the menu screen
+    give();
 }
 
 void osd_clear_row(int row)

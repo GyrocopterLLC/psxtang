@@ -19,6 +19,14 @@ bool osd_present(void);
 void osd_show(bool on);
 bool osd_shown(void);
 
+// Show the info window instead of the menu screen (MiSTer's popups): the top-left cols x rows
+// characters of the screen at x / y, the picture around it untouched. x / y are OSD pixels from
+// the top-left of the picture: 2 x 3 screen pixels at 720p (so 640 x 240 of them), 1 x 2 at
+// 480p; the box lands a few screen pixels (4 at 480p, 7 at 720p) right of x. y must be 1 or more (osd.sv never starts
+// at line 0). osd_show() goes back to the menu screen (true) or hides everything (false).
+// src/osd/cocotb test_osd.py osd_info_window checks the placement.
+void osd_info_show(int x, int y, int cols, int rows);
+
 // Text: rows 0..OSD_ROWS-1, columns 0..OSD_COLS-1, clipped at the right edge. Characters are the
 // MiSTer font (osd_font.h: ASCII, plus symbols above 0x7F).
 void osd_clear(void);

@@ -9,6 +9,7 @@
 //  - PREGAP sectors (not in the file) read as zeros.
 
 #include "cd_image.h"
+#include "toast.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -615,6 +616,11 @@ static void service_unlocked(void)
         last_request = lba;
         uint32_t dt = now_us() - t0;
         if (dt > stats.worst_us) stats.worst_us = dt;
+        if (toast_debug_enabled()) {
+            // MSF as the disc counts it (LBA 150 = 00:02:00)
+            toast_debug(TOAST_DBG_CD, "CD LBA %d  %02d:%02d:%02d  %u us", lba, lba / (75 * 60),
+                        (lba / 75) % 60, lba % 75, (unsigned)dt);
+        }
         return;
     }
 

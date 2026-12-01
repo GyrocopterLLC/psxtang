@@ -53,6 +53,7 @@
 #include "osd.h"
 #include "media.h"
 #include "menu.h"
+#include "toast.h"
 
 typedef enum {
 	ASZ_None = '\0',
@@ -303,6 +304,8 @@ static void console_task(void* arg)
 			" usbhost                      - USB host status (the stack always runs in the background)\n"
 			" tasks                        - FreeRTOS tasks: state, free stack, heap use\n"
 			" osd [on|off|clear|demo|print <row> <text>]  - on-screen display test\n"
+			" osd toast <text>             - show a notice over the picture\n"
+			" osd debug [on|off]           - pad buttons and CD sectors over the picture\n"
 			" loadexe [file]               - load a PS-X EXE from the SD card and boot it\n"
 			" mcload [1|2] [file]          - load a 128 KB .mcd memory card image and insert it\n"
 			" mcsave [1|2] [file]          - save memory card 1 or 2 to a file on the SD card\n"
@@ -2192,6 +2195,17 @@ void osd_console(const char* arg, const char* line) {
         osd_clear_row(r);
         osd_print(r, 0, text);
         osd_update();
+    } else if (!strcmp(arg, "toast")) {
+        const char* text = line_arg(line, 2);
+        if (!text) {
+            printf("osd toast <text>\n");
+            return;
+        }
+        toast_show("%s", text);
+    } else if (!strcmp(arg, "debug")) {
+        const char* on = line_arg(line, 2);
+        if (on) toast_set_debug(!strcmp(on, "on") || !strcmp(on, "1"));
+        printf("OSD debug lines %s\n", toast_debug_enabled() ? "on" : "off");
     } else if (!strcmp(arg, "demo")) {
         osd_clear();
         osd_print(0, 0, "         PSXTANG  MENU");
@@ -2210,7 +2224,7 @@ void osd_console(const char* arg, const char* line) {
         osd_print(15, 0, " up/down:move X:select O:back");   // rows hold OSD_COLS (32)
         osd_show(true);
     } else {
-        printf("osd on | off | clear | demo | status | print <row> <text>\n");
+        printf("osd on | off | clear | demo | status | print <row> <text> | toast <text> | debug [on|off]\n");
     }
 }
 

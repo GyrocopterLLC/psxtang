@@ -3,7 +3,7 @@
 // The OSD menu, driven by the USB gamepads: load or swap a disc, memory cards, BIOS, reset.
 //
 // Opened and closed with the pad's Home / PS button (HID button 13), or by holding Select + Start
-// for a moment. While it is open the PSX sees no buttons pressed and centred sticks; buttons still
+// for a moment. It is also open at power on. While it is open the PSX sees no buttons pressed and centred sticks; buttons still
 // held when it closes stay hidden from the PSX until they are released.
 
 #include <stdbool.h>

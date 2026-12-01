@@ -9,6 +9,8 @@
 #include "psx_control.h"
 #include "psx_intf.h"
 #include "menu.h"
+#include "toast.h"
+#include "osd.h"
 
 // Millisecond time base for TinyUSB (OPT_OS_NONE), from the 64-bit cycle counter
 uint32_t tusb_time_millis_api(void)
@@ -90,6 +92,26 @@ static hid_slot_t *slot_find(uint8_t daddr, uint8_t idx)
     return NULL;
 }
 
+// debug line on the screen (osd debug on): the buttons held, in short names
+static void toast_psx_buttons(unsigned port, uint32_t buttons)
+{
+    static const char *const names[16] = {
+        "Sel", "L3", "R3", "St", "Up", "Rt", "Dn", "Lt",
+        "L2", "R2", "L1", "R1", "Tri", "O", "X", "Sq"
+    };
+    if (!toast_debug_enabled())
+        return;
+    char buf[OSD_COLS + 1];
+    int n = snprintf(buf, sizeof(buf), "Pad %u:", port);
+    if (buttons == 0)
+        n += snprintf(buf + n, sizeof(buf) - n, " -");
+    for (unsigned b = 0; b < 16 && n < (int)sizeof(buf) - 1; b++) {
+        if (buttons & (1u << b))
+            n += snprintf(buf + n, sizeof(buf) - n, " %s", names[b]);
+    }
+    toast_debug(port == 1 ? TOAST_DBG_PAD1 : TOAST_DBG_PAD2, "%s", buf);
+}
+
 static void print_psx_buttons(unsigned port, uint32_t buttons)
 {
     static const char *const names[16] = {
@@ -136,6 +158,7 @@ void tuh_hid_mount_cb(uint8_t daddr, uint8_t idx, const uint8_t *report_desc, ui
             printf("USB: gamepad on PSX port %u: %u buttons%s%s%s, report ID %u\n", slot->psx_port,
                    l->nbuttons, l->hat.present ? ", hat" : "", (l->x.present && l->y.present) ? ", X/Y" : "",
                    (l->z.present || l->rz.present || l->rx.present) ? ", second stick" : "", l->report_id);
+            toast_show("Pad %u connected (HID)", slot->psx_port);
             psx_pad_set(slot->psx_port, PSX_PAD_TYPE_FOR_USB);
             psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
         }
@@ -166,6 +189,7 @@ void tuh_hid_umount_cb(uint8_t daddr, uint8_t idx)
         return;
     if (slot->psx_port != 0) {
         // unplug the PSX controller too
+        toast_show("Pad %u removed", slot->psx_port);
         psx_pad_set(slot->psx_port, 0);
         psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
     }
@@ -186,6 +210,7 @@ static void pad_output(unsigned psx_port, const hid_gamepad_state_t *state, uint
     if (state->buttons != *last_buttons) {
         *last_buttons = state->buttons;
         print_psx_buttons(psx_port, state->buttons);
+        toast_psx_buttons(psx_port, state->buttons);
     }
 }
 
@@ -308,6 +333,7 @@ void tuh_xinput_mount_cb(uint8_t daddr, uint8_t inst, const xinputh_interface_t 
         if (bus.hub_port == 1 || bus.hub_port == 2) {
             slot->psx_port = bus.hub_port;
             printf("USB: gamepad on PSX port %u\n", slot->psx_port);
+            toast_show("Pad %u connected (%s)", slot->psx_port, xinput_type_name(xid_itf->type));
             psx_pad_set(slot->psx_port, PSX_PAD_TYPE_FOR_USB);
             psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
             // player LED to match the PSX port (360 pads; also wakes up some third party ones)
@@ -326,6 +352,7 @@ void tuh_xinput_umount_cb(uint8_t daddr, uint8_t inst)
     if (slot == NULL)
         return;
     if (slot->psx_port != 0) {
+        toast_show("Pad %u removed", slot->psx_port);
         psx_pad_set(slot->psx_port, 0);
         psx_pad_set_analog(slot->psx_port, 0, 0, 0, 0);
     }
