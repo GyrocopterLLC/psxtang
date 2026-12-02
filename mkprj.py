@@ -116,7 +116,7 @@ srcs_vhdl = [
     "src/psx/datacache.vhd",
     "src/psx/divider.vhd",
     "src/psx/dma.vhd",
-    "src/psx/dpram_mdec_11x64.vhd",
+    "src/psx/dpram_mdec_12x64.vhd",
     "src/psx/dpram_same.vhd",
     "src/psx/export.vhd",
     "src/psx/gpu/divider.vhd",

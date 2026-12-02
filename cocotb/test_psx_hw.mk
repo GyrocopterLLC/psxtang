@@ -63,7 +63,7 @@ VHDL_SOURCES += $(PSX)/cd_xa_zigzag.vhd
 VHDL_SOURCES += $(PSX)/cd_xa.vhd
 VHDL_SOURCES += $(PSX)/cd_top.vhd
 
-VHDL_SOURCES += $(PSX)/dpram_mdec_11x64.vhd
+VHDL_SOURCES += $(PSX)/dpram_mdec_12x64.vhd
 VHDL_SOURCES += $(PSX)/mdec.vhd
 
 # VHDL_SOURCES += $(PSX)/gte/pGTE.vhd

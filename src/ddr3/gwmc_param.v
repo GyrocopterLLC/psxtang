@@ -34,6 +34,10 @@
 //parameter ADDR_CMD_MODE = "1T";
 //parameter OUTPUT_DRV = "LOW";
 
+parameter S_AXI_AWID_WIDTH = 4;
+parameter S_AXI_ARID_WIDTH = 4;
+parameter Arbitration_Mode = "MODE4";
+
 // Copied from https://github.com/sipeed/TangMega-138K-example/blob/main/ddr_memory/ddr_memory_test_uart/src/ddr3_memory_interface/temp/DDR3/gwmc_param.v
 
 parameter DRAM_TYPE = "DDR3";
@@ -74,3 +78,4 @@ parameter RTT_WR = "OFF";
 parameter USER_REFRESH = "OFF";
 parameter ADDR_CMD_MODE = "1T";
 parameter OUTPUT_DRV = "HIGH";
+

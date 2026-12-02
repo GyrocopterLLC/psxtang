@@ -18,6 +18,7 @@ entity dma_lockstep_tb is
       dma_data : in std_logic_vector(31 downto 0);
       ram_dmafifo_read : in std_logic;
       gpu_dmaRequest : in std_logic;
+      gpu_dmaDrawActive : in std_logic;
       DMA_GPU_read : in std_logic_vector(31 downto 0);
       mdec_dmaWriteRequest : in std_logic;
       mdec_dmaReadRequest : in std_logic;
@@ -57,6 +58,7 @@ architecture sim of dma_lockstep_tb is
    signal a_errorDMAFIFO, b_errorDMAFIFO : std_logic;
    signal a_dmaRequest, b_dmaRequest : std_logic;
    signal a_dmaStallCPU, b_dmaStallCPU : std_logic;
+   signal a_dmaPrioRequest, b_dmaPrioRequest : std_logic;
    signal a_dmaOn, b_dmaOn : std_logic;
    signal a_irqOut, b_irqOut : std_logic;
    signal a_ram_Adr, b_ram_Adr : std_logic_vector(22 downto 0);
@@ -103,6 +105,7 @@ begin
       dma_data => dma_data,
       ram_dmafifo_read => ram_dmafifo_read,
       gpu_dmaRequest => gpu_dmaRequest,
+      gpu_dmaDrawActive => gpu_dmaDrawActive,
       DMA_GPU_read => DMA_GPU_read,
       mdec_dmaWriteRequest => mdec_dmaWriteRequest,
       mdec_dmaReadRequest => mdec_dmaReadRequest,
@@ -129,6 +132,7 @@ begin
       errorDMAFIFO => a_errorDMAFIFO,
       dmaRequest => a_dmaRequest,
       dmaStallCPU => a_dmaStallCPU,
+      dmaPrioRequest => a_dmaPrioRequest,
       dmaOn => a_dmaOn,
       irqOut => a_irqOut,
       ram_Adr => a_ram_Adr,
@@ -170,6 +174,7 @@ begin
       dma_data => dma_data,
       ram_dmafifo_read => ram_dmafifo_read,
       gpu_dmaRequest => gpu_dmaRequest,
+      gpu_dmaDrawActive => gpu_dmaDrawActive,
       DMA_GPU_read => DMA_GPU_read,
       mdec_dmaWriteRequest => mdec_dmaWriteRequest,
       mdec_dmaReadRequest => mdec_dmaReadRequest,
@@ -196,6 +201,7 @@ begin
       errorDMAFIFO => b_errorDMAFIFO,
       dmaRequest => b_dmaRequest,
       dmaStallCPU => b_dmaStallCPU,
+      dmaPrioRequest => b_dmaPrioRequest,
       dmaOn => b_dmaOn,
       irqOut => b_irqOut,
       ram_Adr => b_ram_Adr,
@@ -257,6 +263,7 @@ begin
          if (a_bus_dataRead /= b_bus_dataRead) then bad := 27; end if;
          if (a_SS_DataRead /= b_SS_DataRead) then bad := 28; end if;
          if (a_SS_idle /= b_SS_idle) then bad := 29; end if;
+         if (a_dmaPrioRequest /= b_dmaPrioRequest) then bad := 30; end if;
          if (bad >= 0) then
             mm <= mm + 1;
             if (firstmm < 0) then firstmm <= bad; end if;

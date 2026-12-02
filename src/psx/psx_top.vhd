@@ -424,6 +424,7 @@ architecture arch of psx_top is
 
    -- Memory mux
    signal memMuxIdle             : std_logic;
+   signal memMuxBusFree          : std_logic;
 
    signal mem_request            : std_logic;
    signal mem_rnw                : std_logic;
@@ -482,6 +483,7 @@ architecture arch of psx_top is
    signal cpuPaused              : std_logic := '0';
    signal dmaOn                  : std_logic;
    signal dmaRequest             : std_logic;
+   signal dmaPrioRequest         : std_logic;
    signal dmaStallCPU            : std_logic;
    signal canDMA                 : std_logic;
    signal ignoreDMACDTiming      : std_logic;
@@ -494,6 +496,7 @@ architecture arch of psx_top is
    signal dma_cache_write        : std_logic;
 
    signal gpu_dmaRequest         : std_logic;
+   signal gpu_dmaDrawActive      : std_logic;
    signal DMA_GPU_waiting        : std_logic;
    signal DMA_GPU_writeEna       : std_logic;
    signal DMA_GPU_readEna        : std_logic;
@@ -796,7 +799,9 @@ begin
    Pause_Idle <= SS_Idle_gpu and SS_Idle_mdec and Pause_idle_cd and SS_idle_spu and SS_idle_pad and SS_idle_irq and SS_idle_cpu and SS_idle_gte and SS_idle_dma;
 
    -- ce generation
-   canDMA <= memMuxIdle;
+   -- GPU upload DMA must not wait for an empty CPU write fifo: store heavy loops would lock it out (SpongeBob SuperSponge, #310).
+   -- Queued writes stay in the fifo (pauseNext) and are done after the DMA.
+   canDMA <= memMuxIdle or (dmaPrioRequest and memMuxBusFree);
 
    isPaused <= pausing;
 
@@ -1318,6 +1323,7 @@ begin
       canDMA               => canDMA,
       cpuPaused            => cpuPaused,
       dmaRequest           => dmaRequest,
+      dmaPrioRequest       => dmaPrioRequest,
       dmaStallCPU          => dmaStallCPU,
       dmaOn                => dmaOn,
       irqOut               => irq_DMA,
@@ -1340,6 +1346,7 @@ begin
       dma_cache_write      => dma_cache_write,
 
       gpu_dmaRequest       => gpu_dmaRequest,
+      gpu_dmaDrawActive    => gpu_dmaDrawActive,
       DMA_GPU_waiting      => DMA_GPU_waiting,
       DMA_GPU_writeEna     => DMA_GPU_writeEna,
       DMA_GPU_readEna      => DMA_GPU_readEna,
@@ -1607,6 +1614,7 @@ begin
 
       dmaOn                => dmaOn,
       gpu_dmaRequest       => gpu_dmaRequest,
+      gpu_dmaDrawActive    => gpu_dmaDrawActive,
       DMA_GPU_waiting      => DMA_GPU_waiting,
       DMA_GPU_writeEna     => DMA_GPU_writeEna,
       DMA_GPU_readEna      => DMA_GPU_readEna,
@@ -1804,8 +1812,9 @@ begin
       ce                   => ce,
       reset                => reset_intern,
 
-      pauseNext            => cpuPaused or (dmaRequest and canDMA),
+      pauseNext            => cpuPaused or (dmaRequest and canDMA) or dmaPrioRequest,
       isIdle               => memMuxIdle,
+      isBusFree            => memMuxBusFree,
 
       loadExe              => loadExe,
       exe_initial_pc       => exe_initial_pc,

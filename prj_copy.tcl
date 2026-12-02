@@ -84,7 +84,7 @@ add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/divider.vhd"
 add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/dma.vhd"
 add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/dpram_dif.vhd"
 set_file_prop "D:/Documents/GitHub/psxtang/src/psx/dpram_dif.vhd" -lib {mem}
-add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/dpram_mdec_11x64.vhd"
+add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/dpram_mdec_12x64.vhd"
 add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/dpram_same.vhd"
 add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/export.vhd"
 add_file -type vhdl "D:/Documents/GitHub/psxtang/src/psx/gpu/divider.vhd"

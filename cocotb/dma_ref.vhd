@@ -1,3 +1,4 @@
+-- Upstream reference: MiSTer-devel/PSX_MiSTer 4708b47 (2026-11-23) rtl/dma.vhd, renamed to dma_ref.
 library IEEE;
 use IEEE.std_logic_1164.all;  
 use IEEE.numeric_std.all; 
@@ -25,6 +26,7 @@ entity dma_ref is
       canDMA               : in  std_logic;
       cpuPaused            : in  std_logic;
       dmaRequest           : out std_logic;
+      dmaPrioRequest       : out std_logic;
       dmaStallCPU          : out std_logic;
       dmaOn                : out std_logic;
       irqOut               : out std_logic := '0';
@@ -47,6 +49,7 @@ entity dma_ref is
       dma_cache_write      : out std_logic;
       
       gpu_dmaRequest       : in  std_logic;
+      gpu_dmaDrawActive    : in  std_logic;
       DMA_GPU_waiting      : out std_logic := '0';
       DMA_GPU_writeEna     : out std_logic := '0';
       DMA_GPU_readEna      : out std_logic := '0';
@@ -98,6 +101,7 @@ architecture arch of dma_ref is
       OFF,
       STARTING,
       READHEADER,
+      CHAINNEXT,
       SLOWDOWN,
       WORKING,
       STOPPING,
@@ -129,16 +133,7 @@ architecture arch of dma_ref is
    signal triggerDMA          : std_logic_vector(6 downto 0);
    signal triggerchannel      : integer range 0 to 6;
       
-   -- WORKING: transfer the next word. gpu_dmaRequest comes from the GPU's VRAM->CPU FIFO in the
-   -- clk2x domain and may change half a clk1x period before the edge, so it is kept out of the
-   -- logic in front of the wide fanout: stepPre / stepGpu use clk1x state only, and the request
-   -- enters in the single gate that makes stepWork.
-   signal stepPre             : std_logic;   -- step without the GPU request
-   signal stepGpu             : std_logic;   -- step if the GPU requests (GPU read channel)
-   signal stepWork            : std_logic;
-   attribute syn_keep : integer;
-   attribute syn_keep of stepPre : signal is 1;
-   attribute syn_keep of stepGpu : signal is 1;
+   signal readStall           : std_logic;
       
    signal wordAccu            : integer range 0 to 3 := 0;
    signal DMA_CD_read_accu    : std_logic_vector(23 downto 0);
@@ -153,6 +148,10 @@ architecture arch of dma_ref is
    signal toDevice            : std_logic;
    signal directionNeg        : std_logic;
    signal nextAddr            : std_logic_vector(23 downto 0);
+   signal linkedNodeSingle    : std_logic := '0';
+   signal gpuDrawMeta         : std_logic := '0';
+   signal gpuDrawSync         : std_logic := '0';
+   signal linkedExtraWords    : integer range 0 to 3 := 0;
    signal blocksleft          : unsigned(15 downto 0);
          
    signal chopsize            : unsigned(7 downto 0);
@@ -199,6 +198,9 @@ architecture arch of dma_ref is
 begin 
 
    toDevice <= dmaSettings.D_CHCR(0);
+   
+   -- GPU block transfer RAM->GPU (CPU->VRAM upload): may take the bus while CPU writes are still queued
+   dmaPrioRequest <= '1' when (dmaRequest = '1' and triggerchannel = 2 and dmaArray(2).D_CHCR(10 downto 9) = "01" and dmaArray(2).D_CHCR(0) = '1') else '0';
 
    ram_cnt <= "00" when (directionNeg = '1' and ram_adr(9 downto 2) = x"01") else
               "01" when (directionNeg = '1' and ram_adr(9 downto 2) = x"02") else
@@ -232,13 +234,7 @@ begin
    
    DMA_SPU_readEna   <= '1' when (dmaState = WORKING and fifoOut_NearFull = '0' and activeChannel = 4 and toDevice = '0') else '0';
 
-   -- was: fifoIn_Valid or (useDataDirect and dma_wr) or (toDevice = 0 and not fifoOut_NearFull
-   --      and wordAccu = 0 and not readStall), readStall = (activeChannel = 2 and toDevice = 0
-   --      and gpu_dmaRequest = 0). Same function, split so gpu_dmaRequest comes last.
-   stepPre  <= '1' when (fifoIn_Valid = '1' or (useDataDirect = '1' and dma_wr = '1') or
-                         (toDevice = '0' and fifoOut_NearFull = '0' and wordAccu = 0 and activeChannel /= 2)) else '0';
-   stepGpu  <= '1' when (toDevice = '0' and fifoOut_NearFull = '0' and wordAccu = 0 and activeChannel = 2) else '0';
-   stepWork <= stepPre or (stepGpu and gpu_dmaRequest);
+   readStall <= '1' when (activeChannel = 2 and toDevice = '0' and gpu_dmaRequest = '0') else '0';
 
    chopsize     <= to_unsigned(1, 8) sll to_integer(dmaSettings.D_CHCR(18 downto 16));
    chopwaittime <= to_unsigned(1, 8) sll to_integer(dmaSettings.D_CHCR(22 downto 20));
@@ -273,7 +269,10 @@ begin
       variable addtime         : integer range 0 to 511;
    begin
       if rising_edge(clk1x) then
-      
+
+         gpuDrawMeta <= gpu_dmaDrawActive;
+         gpuDrawSync <= gpuDrawMeta;
+
          fifoIn_reset  <= '0';
          fifoOut_reset <= '0';
          
@@ -321,6 +320,8 @@ begin
             end if;
             
             dmaState       <= OFF;
+            gpuDrawMeta    <= '0';
+            gpuDrawSync    <= '0';
             autoread       <= '0';
             fifoIn_reset   <= '1';
             fifoOut_reset  <= '1';
@@ -653,6 +654,11 @@ begin
                when READHEADER =>
                   if (dma_wr = '1') then
                      nextAddr  <= dma_data(23 downto 0);
+                     if (dma_data(31 downto 24) = x"01") then
+                        linkedNodeSingle <= '1';
+                     else
+                        linkedNodeSingle <= '0';
+                     end if;
                      if (unsigned(dma_data(31 downto 24)) > 0) then
                         dmaSettings.D_MADR <= dmaSettings.D_MADR + 4;
                         dmaState           <= WORKING; 
@@ -680,6 +686,25 @@ begin
                      end if;
                   end if;
                
+               when CHAINNEXT =>
+                  autoread <= '0';
+                  ram_ena <= '0';
+                  if (linkedExtraWords > 0) then
+                     if (dma_wr = '1') then
+                        linkedExtraWords <= linkedExtraWords - 1;
+                     end if;
+                  elsif (dmaArray(2).D_CHCR(24) = '0') then
+                     dmaState <= PAUSING;
+                     paused <= '1';
+                     dmaArray(activeChannel).chopwaiting <= '0';
+                  else
+                     dmaState <= READHEADER;
+                     requestedDwords <= 0;
+                     requiredDwords <= 1;
+                     ram_Adr <= nextAddr(22 downto 2) & "00";
+                     ram_ena <= '1';
+                  end if;
+
                when SLOWDOWN =>
                   if (slowcnt > 0) then
                      slowcnt <= slowcnt - 1;
@@ -688,7 +713,7 @@ begin
                   end if;
                
                when WORKING =>
-                  if (stepWork = '1') then
+                  if (fifoIn_Valid = '1' or (useDataDirect = '1' and dma_wr = '1') or (toDevice = '0' and fifoOut_NearFull = '0' and wordAccu = 0 and readStall = '0')) then
                      REP_target  <= REP_target + 1;
                      case (activeChannel) is
                      
@@ -845,6 +870,19 @@ begin
                               if (nextAddr(23) = '1') then
                                  checkIRQ := '1';
                                  dmaState <= STOPPING;
+                              elsif (activeChannel = 2 and toDevice = '1' and
+                                     linkedNodeSingle = '1' and gpu_dmaRequest = '1' and
+                                     gpuDrawSync = '1' and
+                                     dmaArray(2).D_CHCR(24) = '1' and
+                                     requestedDwords <= requiredDwords + 3) then
+                                 dmaState <= CHAINNEXT;
+                                 autoread <= '0';
+                                 ram_ena <= '0';
+                                 if (requestedDwords > requiredDwords) then
+                                    linkedExtraWords <= requestedDwords - requiredDwords;
+                                 else
+                                    linkedExtraWords <= 0;
+                                 end if;
                               else
                                  dmaState <= PAUSING;
                                  paused   <= '1';

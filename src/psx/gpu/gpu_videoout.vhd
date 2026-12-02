@@ -57,6 +57,8 @@ entity gpu_videoout is
       requestVRAMYPos            : out unsigned(8 downto 0);
       requestVRAMSize            : out unsigned(10 downto 0);
       requestVRAMSizeRounded     : out unsigned(10 downto 0);
+      requestWordsTotal          : out unsigned(8 downto 0);   -- 64 bit words of the request, registered
+      requestWordsFirst          : out unsigned(8 downto 0);   -- words up to the right edge of VRAM, registered
       requestVRAMIdle            : in  std_logic;
       requestVRAMDone            : in  std_logic;
 
@@ -75,6 +77,11 @@ architecture arch of gpu_videoout is
    signal DisplayOffsetX            : unsigned( 9 downto 0) := (others => '0');
    signal DisplayOffsetY            : unsigned( 8 downto 0) := (others => '0');
    signal vDisplayStart             : unsigned( 9 downto 0) := (others => '0');
+   signal vDisplayEnd               : unsigned( 9 downto 0) := (others => '0');
+   signal DisplayAdjustY            : unsigned( 9 downto 0) := (others => '0');
+   signal DisplayLineCount          : unsigned(10 downto 0) := (others => '0');
+   signal blankLine                 : std_logic := '0';
+   signal lineram_din               : std_logic_vector(63 downto 0);
 
    -- muxing
    signal videoout_reports_s        : tvideoout_reports;
@@ -119,6 +126,7 @@ architecture arch of gpu_videoout is
    signal reqPosY             : unsigned(8 downto 0) := (others => '0');
    signal reqSize             : unsigned(10 downto 0) := (others => '0');
    signal size_rounded        : unsigned(10 downto 0) := (others => '0');
+   signal wordsFirst          : unsigned(8 downto 0) := (others => '0');   -- 256 - reqPosX(9 downto 2)
    signal lineAct             : unsigned(8 downto 0) := (others => '0');
    signal fillAddr            : unsigned(8 downto 0) := (others => '0');
    signal fillAddr2           : unsigned(8 downto 0) := (others => '0');
@@ -234,12 +242,17 @@ begin
    requestVRAMXPos   <= reqPosX when ((state = REQUEST or state = REQUEST2) and requestVRAMIdle = '1') else (others => '0');
    requestVRAMYPos   <= reqPosY when ((state = REQUEST or state = REQUEST2) and requestVRAMIdle = '1') else (others => '0');
    requestVRAMSize   <= reqSize when ((state = REQUEST or state = REQUEST2) and requestVRAMIdle = '1') else (others => '0');
+   requestWordsTotal <= size_rounded(10 downto 2);
+   requestWordsFirst <= wordsFirst;
    --requestVRAMSizeRounded <= calc_size_rounded(VRAMSize => requestVRAMSize, VRAMXPos => requestVRAMXPos);
    requestVRAMSizeRounded <= size_rounded when ((state = REQUEST or state = REQUEST2) and requestVRAMIdle = '1') else (others => '0');
 
    DisplayOffsetX <= videoout_settings.vramRange(9 downto 0);
 
    vDisplayStart  <= videoout_settings.vDisplayRange(9 downto 0);
+   vDisplayEnd    <= videoout_settings.vDisplayRange(19 downto 10);
+
+   lineram_din <= (others => '0') when (blankLine = '1') else vram_DOUT;
 
    process (clk2x)
    begin
@@ -247,24 +260,39 @@ begin
 
          -- display offset is adjusted if display start is below typical line for CRTs
          DisplayOffsetY <= videoout_settings.vramRange(18 downto 10);
+         DisplayAdjustY <= (others => '0');
          if (videoout_settings.GPUSTAT_PalVideoMode = '1' and videoout_settings.pal60 = '0') then
             if (vDisplayStart < 19) then
                if (videoout_settings.GPUSTAT_VerRes = '1' and videoout_settings.GPUSTAT_VertInterlace = '1') then
                   DisplayOffsetY <= resize(videoout_settings.vramRange(18 downto 10) + ((19 - vDisplayStart) * 2), 9);
+                  DisplayAdjustY <= resize((19 - vDisplayStart) * 2, 10);
                else
                   DisplayOffsetY <= resize(videoout_settings.vramRange(18 downto 10) + (19 - vDisplayStart), 9);
+                  DisplayAdjustY <= 19 - vDisplayStart;
                end if;
             end if;
          else
             if (vDisplayStart < 16) then
                if (videoout_settings.GPUSTAT_VerRes = '1' and videoout_settings.GPUSTAT_VertInterlace = '1') then
                   DisplayOffsetY <= resize(videoout_settings.vramRange(18 downto 10) + ((16 - vDisplayStart) * 2), 9);
+                  DisplayAdjustY <= resize((16 - vDisplayStart) * 2, 10);
                else
                   DisplayOffsetY <= resize(videoout_settings.vramRange(18 downto 10) + (16 - vDisplayStart), 9);
+                  DisplayAdjustY <= 16 - vDisplayStart;
                end if;
             end if;
          end if;
 
+         if (vDisplayEnd > vDisplayStart) then
+            if (videoout_settings.GPUSTAT_VerRes = '1') then
+               DisplayLineCount <= resize(vDisplayEnd - vDisplayStart, 10) & '0';
+            else
+               DisplayLineCount <= resize(vDisplayEnd - vDisplayStart, 11);
+            end if;
+         else
+            DisplayLineCount <= (others => '1');
+         end if;
+         
          if (state =  WAITREAD or state =  WAITREAD2) then
             if (vram_DOUT_READY = '1') then
                if (state =  WAITREAD) then
@@ -308,7 +336,12 @@ begin
                      state     <= REQUEST;
                      lineAct   <= videoout_request_clk2x.lineInNext;
                      reqPosX   <= DisplayOffsetX;
+                     wordsFirst <= to_unsigned(256, 9) - resize(DisplayOffsetX(9 downto 2), 9);
                      reqPosY   <= videoout_request_clk2x.lineInNext + DisplayOffsetY;
+                     blankLine <= '0';
+                     if (DisplayAdjustY > 0 and (resize(videoout_request_clk2x.lineInNext, 11) + resize(DisplayAdjustY, 11)) >= DisplayLineCount) then
+                        blankLine <= '1';
+                     end if;
                      fillAddr  <= videoout_request_clk2x.lineInNext(0) & x"00";
                      fillAddr2 <= videoout_request_clk2x.lineInNext(0) & x"00";
                      if (videoout_settings.GPUSTAT_VerRes = '1') then
@@ -359,7 +392,7 @@ begin
    (
       clka        => clk2x,
       ada         => std_logic_vector(fillAddr),
-      din         => vram_DOUT,
+      din         => lineram_din,
       cea         => (vram_DOUT_READY and store),
 
       clkb        => clkvid,
@@ -384,7 +417,7 @@ begin
    (
       clka        => clk2x,
       ada         => std_logic_vector(fillAddr2),
-      din         => vram_DOUT,
+      din         => lineram_din,
       cea         => (vram_DOUT_READY and store2),
 
       clkb        => clkvid,

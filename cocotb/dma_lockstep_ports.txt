@@ -1,0 +1,69 @@
+clk1x in std_logic
+clk3x in std_logic
+clk3xIndex in std_logic
+ce in std_logic
+reset in std_logic
+errorCHOP out std_logic
+errorDMACPU out std_logic
+errorDMAFIFO out std_logic
+TURBO in std_logic
+TURBO_CACHE in std_logic
+ram8mb in std_logic
+ignoreCDTiming in std_logic
+canDMA in std_logic
+cpuPaused in std_logic
+dmaRequest out std_logic
+dmaStallCPU out std_logic
+dmaOn out std_logic
+irqOut out std_logic
+ram_Adr out std_logic_vector(22 downto 0)
+ram_cnt buffer std_logic_vector(1 downto 0)
+ram_ena out std_logic
+dma_wr in std_logic
+dma_reqprocessed in std_logic
+dma_data in std_logic_vector(31 downto 0)
+ram_dmafifo_adr out std_logic_vector(22 downto 0)
+ram_dmafifo_data out std_logic_vector(31 downto 0)
+ram_dmafifo_empty out std_logic
+ram_dmafifo_read in std_logic
+dma_cache_Adr out std_logic_vector(20 downto 0)
+dma_cache_data out std_logic_vector(31 downto 0)
+dma_cache_write out std_logic
+gpu_dmaRequest in std_logic
+DMA_GPU_waiting out std_logic
+DMA_GPU_writeEna out std_logic
+DMA_GPU_readEna out std_logic
+DMA_GPU_write out std_logic_vector(31 downto 0)
+DMA_GPU_read in std_logic_vector(31 downto 0)
+mdec_dmaWriteRequest in std_logic
+mdec_dmaReadRequest in std_logic
+DMA_MDEC_writeEna out std_logic
+DMA_MDEC_readEna out std_logic
+DMA_MDEC_write out std_logic_vector(31 downto 0)
+DMA_MDEC_read in std_logic_vector(31 downto 0)
+cd_memctrl in unsigned(13 downto 0)
+com0_delay in unsigned(3 downto 0)
+DMA_CD_readEna out std_logic
+DMA_CD_read in std_logic_vector(7 downto 0)
+spu_timing_on in std_logic
+spu_timing_value in unsigned(3 downto 0)
+spu_dmaRequest in std_logic
+DMA_SPU_writeEna out std_logic
+DMA_SPU_readEna out std_logic
+DMA_SPU_write out std_logic_vector(15 downto 0)
+DMA_SPU_read in std_logic_vector(15 downto 0)
+bus_addr in unsigned(6 downto 0)
+bus_dataWrite in std_logic_vector(31 downto 0)
+bus_read in std_logic
+bus_write in std_logic
+bus_dataRead out std_logic_vector(31 downto 0)
+loading_savestate in std_logic
+SS_reset in std_logic
+SS_DataWrite in std_logic_vector(31 downto 0)
+SS_Adr in unsigned(5 downto 0)
+SS_wren in std_logic
+SS_rden in std_logic
+SS_DataRead out std_logic_vector(31 downto 0)
+SS_idle out std_logic
+gpu_dmaDrawActive in std_logic
+dmaPrioRequest out std_logic
