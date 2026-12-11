@@ -521,7 +521,7 @@ static void browse(browse_t kind)
     br_kind = kind;
     // the last folder used for this kind, else a usual place
     static const char* const guesses[BR_COUNT][3] = {
-        { "/games", "/psx", "/" }, { "/games", "/psx", "/" }, { "/memcards", "/saves", "/" }, { "/bios", "/" , "/" },
+        { "/psx/games", "/psx", "/" }, { "/psx/games", "/psx", "/" }, { "/psx/memcards", "/psx", "/" }, { "/psx/bios", "/psx" , "/" },
     };
     browse_t slot = (kind == BR_DISC_SWAP) ? BR_DISC_LOAD : kind;
     strcpy(br_dir, "/");
@@ -650,7 +650,7 @@ static void new_card(void)
 {
     busy("Creating card...");
     if (!sd_ensure_mounted()) { set_status("No SD card"); return; }
-    f_mkdir("SD:/memcards");
+    f_mkdir("SD:/psx/memcards");
     // named after the disc, if there is one
     char base[48];
     const char* disc = base_name(cd_image_path());
@@ -663,8 +663,8 @@ static void new_card(void)
     }
     char path[PATH_LEN];
     for (int k = 1; k < 100; k++) {
-        if (k == 1) sprintf(path, "/memcards/%s_%u.mcd", base, card_sel);     // base: 47 at most
-        else sprintf(path, "/memcards/%s_%u_%d.mcd", base, card_sel, k);
+        if (k == 1) sprintf(path, "/psx/memcards/%s_%u.mcd", base, card_sel);     // base: 47 at most
+        else sprintf(path, "/psx/memcards/%s_%u_%d.mcd", base, card_sel, k);
         char full[PATH_LEN + 4];
         sd_path(full, sizeof(full), path);
         FILINFO fno;
