@@ -83,7 +83,7 @@ Visible bugs were seen in Tekken 3, but the game is still playable. Some charact
 
 ## Build notes
 Software available at https://www.gowinsemi.com/en/support/download_eda/
-
+### FPGA Bitstream
 Gowin IDE v1.9.12.03 was used to build this core. There is currently a newer version available (v1.9.12.04) but I found it did weird things with block ram inference, like synthesizing read-before-write memories which are not supported by place and route. Use the psxtang.gprj file and open it with Gowin IDE. In case it loses all the user settings, make sure to set the following different from defaults:
 * Synthesize / General:
   * Top Module/Entity: top
@@ -94,6 +94,9 @@ Gowin IDE v1.9.12.03 was used to build this core. There is currently a newer ver
 * Place & Route / Dual-Purpose Pin:
   * Check "Use SSPI as regular IO" and "Use CPU as regular IO"
 
+Note that it takes a while to build this core. My meh computer chugs through it in about 30 minutes.
+
+### RISC-V AE350 software 
 The RISC-V code was compiled with the Gowin-provided AE350 RDS IDE download, but not necessary with the IDE. The download includes a loosely redecorated Eclipse IDE which requires a license to use. But it also includes a handful of Cygwin-based GCC compilers. To build, install the IDE, load the "cygwin-andes.bat" under "AndeSight_RDS_v511\toolchains\nds32le-elf-mculib-v5" to start a Cygwin terminal, navigate to the "software/psxtang-firmware" folder in this project, and execute "make".
 
 The BL616 firmware lives in another GitHub repository: https://github.com/GyrocopterLLC/firmware-bl616
