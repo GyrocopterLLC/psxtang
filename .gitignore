@@ -11,3 +11,6 @@ results.xml
 *.dec.v
 cocotb/prim_sim*
 cocotb/multalusim.vhd
+
+# Bitstreams: publish these as release files instead
+*.fs
