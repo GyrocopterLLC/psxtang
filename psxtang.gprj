@@ -35,7 +35,6 @@
         <File path="src/ddr3/DDR3_TOP.v" type="file.verilog" enable="1"/>
         <File path="src/ddr3/DDR3_define.v" type="file.verilog" enable="0"/>
         <File path="src/ddr3/ahb_to_mem.sv" type="file.verilog" enable="1"/>
-        <File path="src/ddr3/ddr3_1_4code_hs.dec.v" type="file.verilog" enable="0"/>
         <File path="src/ddr3/ddr3_1_4code_hs.v" type="file.verilog" enable="1"/>
         <File path="src/ddr3/ddr3_name.v" type="file.verilog" enable="0"/>
         <File path="src/ddr3/gwmc_local_param.v" type="file.verilog" enable="0"/>
@@ -63,14 +62,9 @@
         <File path="src/pll_init.v" type="file.verilog" enable="1"/>
         <File path="src/psx_top.sv" type="file.verilog" enable="0"/>
         <File path="src/reset_sync.sv" type="file.verilog" enable="1"/>
-        <File path="src/riscv_ae350/gw_dtcm.dec.v" type="file.verilog" enable="0"/>
         <File path="src/riscv_ae350/gw_dtcm_config.v" type="file.verilog" enable="0"/>
-        <File path="src/riscv_ae350/gw_itcm.dec.v" type="file.verilog" enable="0"/>
         <File path="src/riscv_ae350/gw_itcm_config.v" type="file.verilog" enable="0"/>
         <File path="src/riscv_ae350/riscv_ae350_config.v" type="file.verilog" enable="0"/>
-        <File path="src/riscv_ae350/riscv_ae350_ddr3.dec.v" type="file.verilog" enable="0"/>
-        <File path="src/riscv_ae350/riscv_ae350_flash.dec.v" type="file.verilog" enable="0"/>
-        <File path="src/riscv_ae350/riscv_ae350_soc.dec.v" type="file.verilog" enable="0"/>
         <File path="src/riscv_ae350/riscv_ae350_soc.v" type="file.verilog" enable="1"/>
         <File path="src/riscv_ae350/riscv_ae350_top.v" type="file.verilog" enable="1"/>
         <File path="src/savestates_stub.sv" type="file.verilog" enable="0"/>

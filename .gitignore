@@ -6,3 +6,8 @@ software/psxtang-firmware/build/
 sim_build*
 __pycache__
 results.xml
+
+# Gowin proprietary sources: never commit these
+*.dec.v
+cocotb/prim_sim*
+cocotb/multalusim.vhd
