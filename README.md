@@ -53,13 +53,14 @@ I tried. A lot. Much of this work was done without any AI tools, I even got a bu
 * UART-based controls for the FPGA and loading DDR3 memory (e.g. the AE350's firmware)
 * Converting MiSTer / Altera primitives and macros to Gowin stuff
 
-## Build notes
-* To run this core, you will need the following:
-  1. psxtang.bin in your SD card. Use the path "/cores/console138k/"
-  2. psxtang-firmware.bin in the same directory on the SD card
-  3. Updated BL616 firmware. See <add link here> for instructions.
-  4. Playstation bios (please provide this yourself, search for it online it's not too hard to find) saved in the SD card at "/psx/bios". The file name should end with "*.bin" but you don't have to use any particular name for the file.
-  5. Games (*.cue / *.bin files) saved in "/psx/games/" on your SD card. 
+## Usage notes
+
+To run this core, you will need the following:
+1. psxtang.bin in your SD card. Use the path "/cores/console138k/"
+2. psxtang-firmware.bin in the same directory on the SD card
+3. Updated BL616 firmware. See https://github.com/GyrocopterLLC/firmware-bl616 for instructions.
+4. Playstation bios (please provide this yourself, search for it online it's not too hard to find) saved in the SD card at "/psx/bios". The file name should end with "*.bin" but you don't have to use any particular name for the file.
+5. Games (*.cue / *.bin files) saved in "/psx/games/" on your SD card. 
 
 ## Startup instructions
 1. Insert the SD card, connect an HDMI monitor, and plug in the USB-C power to your Tang Console board.
@@ -79,3 +80,20 @@ The following games seem to be working nicely.
 * Vagrant Story
 
 Visible bugs were seen in Tekken 3, but the game is still playable. Some character polygons clip or go transparent as the character moves closer to the camera.
+
+## Build notes
+Software available at https://www.gowinsemi.com/en/support/download_eda/
+
+Gowin IDE v1.9.12.03 was used to build this core. There is currently a newer version available (v1.9.12.04) but I found it did weird things with block ram inference, like synthesizing read-before-write memories which are not supported by place and route. Use the psxtang.gprj file and open it with Gowin IDE. In case it loses all the user settings, make sure to set the following different from defaults:
+* Synthesize / General:
+  * Top Module/Entity: top
+  * Verilog Language: System Verilog 2017
+  * VHDL Language: VHDL 2019
+* Place & Route / General:
+  * All values "True" except "Generate Plain Text Timing Report", "Show All Warnings", and "Convert SDP32/36 to SDP16/18"
+* Place & Route / Dual-Purpose Pin:
+  * Check "Use SSPI as regular IO" and "Use CPU as regular IO"
+
+The RISC-V code was compiled with the Gowin-provided AE350 RDS IDE download, but not necessary with the IDE. The download includes a loosely redecorated Eclipse IDE which requires a license to use. But it also includes a handful of Cygwin-based GCC compilers. To build, install the IDE, load the "cygwin-andes.bat" under "AndeSight_RDS_v511\toolchains\nds32le-elf-mculib-v5" to start a Cygwin terminal, navigate to the "software/psxtang-firmware" folder in this project, and execute "make".
+
+The BL616 firmware lives in another GitHub repository: https://github.com/GyrocopterLLC/firmware-bl616
