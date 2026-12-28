@@ -5,7 +5,7 @@ SIM ?= verilator
 TOPLEVEL_LANG ?= verilog
 
 VERILOG_SOURCES ?= $(PWD)/../fb_mem_control.sv
-VERILOG_SOURCES += $(PWD)/../cdc_fifo.sv
+VERILOG_SOURCES += $(PWD)/../../cdc_fifo_ssram.sv
 
 # VERILOG_INCLUDE_DIRS ?= $(PWD)/../src/AHB_Arbiter
 

@@ -8,7 +8,7 @@ VERILOG_SOURCES ?= $(PWD)/../../frame_buffer_interlaced/fb_top.sv
 VERILOG_SOURCES += $(PWD)/../../frame_buffer_interlaced/fb_mem_control.sv
 VERILOG_SOURCES += $(PWD)/../../frame_buffer_interlaced/fb_write_control.sv
 VERILOG_SOURCES += $(PWD)/../../frame_buffer_interlaced/fb_read_control.sv
-VERILOG_SOURCES += $(PWD)/../cdc_fifo_ssram.sv
+VERILOG_SOURCES += $(PWD)/../../cdc_fifo_ssram.sv
 VERILOG_SOURCES += $(PWD)/../../cdc_dualff.sv
 VERILOG_SOURCES += $(PWD)/../../cdc_pulse.sv
 
